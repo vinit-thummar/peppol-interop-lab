@@ -23,6 +23,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 import org.xbill.DNS.DClass;
 import org.xbill.DNS.Message;
@@ -33,11 +34,25 @@ import org.xbill.DNS.Record;
 import org.xbill.DNS.Section;
 import org.xbill.DNS.SimpleResolver;
 import org.xbill.DNS.Type;
+import org.xbill.DNS.Update;
 
-/** DNS wire adapter used for dynamic-discovery and resolver failure scenarios. */
+/**
+ * DNS wire adapter used for dynamic-discovery and resolver failure scenarios.
+ *
+ * <p>{@code dns.lookup} queries a resolver. {@code dns.naptr.publish} registers a participant's
+ * U-NAPTR record with an RFC 2136 UPDATE, as an SML does, so a scenario can route discovery to a
+ * real SMP. Publishing is limited to loopback laboratory DNS servers and non-production zones, and
+ * published names are removed again during cleanup.
+ */
 public final class DnsAdapter implements TargetAdapter {
+  public static final String PUBLISH_ACTION = "dns.naptr.publish";
   private static final Set<String> PRODUCTION_SUFFIXES =
       Set.of("prod.tech.peppol.org", "edelivery.tech.ec.europa.eu");
+  /** Real Peppol SML zones, production and test alike: the lab never writes to them. */
+  private static final Set<String> NEVER_PUBLISH_SUFFIXES =
+      Set.of("tech.peppol.org", "edelivery.tech.ec.europa.eu");
+
+  private final Set<Published> published = ConcurrentHashMap.newKeySet();
 
   @Override
   public String id() {
@@ -81,6 +96,7 @@ public final class DnsAdapter implements TargetAdapter {
   @Override
   public AdapterResult execute(TargetConfig target, AdapterRequest request, AdapterContext context)
       throws AdapterException {
+    if (PUBLISH_ACTION.equals(request.action())) return publish(target, request);
     if (!"dns.lookup".equals(request.action())) {
       return AdapterResult.skipped("Unsupported DNS action: " + request.action());
     }
@@ -170,6 +186,130 @@ public final class DnsAdapter implements TargetAdapter {
     }
   }
 
+  private AdapterResult publish(TargetConfig target, AdapterRequest request)
+      throws AdapterException {
+    InetSocketAddress server = laboratoryServer(target);
+    String zone = AdapterSupport.parameter(request.parameters(), "smlZone", null);
+    if (zone == null || zone.isBlank()) {
+      throw new AdapterException(PUBLISH_ACTION + " requires 'smlZone'", false);
+    }
+    if (matches(zone, NEVER_PUBLISH_SUFFIXES)) {
+      throw new AdapterException(
+          "Publishing into the Peppol zone '" + zone + "' is never allowed", false);
+    }
+    if (request.parameters().containsKey("name")) {
+      throw new AdapterException(PUBLISH_ACTION + " derives the name from the participant", false);
+    }
+    if (AdapterSupport.parameter(request.parameters(), "participantValue", null) == null) {
+      throw new AdapterException(PUBLISH_ACTION + " requires 'participantValue'", false);
+    }
+    String smpUrl = AdapterSupport.parameter(request.parameters(), "smpUrl", null);
+    URI smp;
+    try {
+      smp = smpUrl == null ? null : URI.create(smpUrl);
+    } catch (IllegalArgumentException ex) {
+      smp = null;
+    }
+    if (smp == null || smp.getHost() == null
+        || !("http".equals(smp.getScheme()) || "https".equals(smp.getScheme()))) {
+      throw new AdapterException(PUBLISH_ACTION + " requires an absolute http(s) 'smpUrl'", false);
+    }
+
+    String recordName = queryName(request.parameters());
+    Instant started = Instant.now();
+    try {
+      Name name = Name.fromString(recordName.endsWith(".") ? recordName : recordName + ".");
+      Name zoneName = Name.fromString(zone.endsWith(".") ? zone : zone + ".");
+      Update update = new Update(zoneName);
+      update.delete(name);
+      update.add(new NAPTRRecord(name, DClass.IN, 60, 100, 10, "U", "Meta:SMP",
+          "!^.*$!" + smpUrl + "!", Name.root));
+      SimpleResolver resolver = new SimpleResolver(server);
+      resolver.setTimeout(request.timeout());
+      resolver.setTCP(true);
+      Message response = resolver.send(update);
+      int rcode = response.getRcode();
+      if (rcode == Rcode.NOERROR) published.add(new Published(server, zoneName, name));
+      Map<String, String> outputs = new LinkedHashMap<>();
+      outputs.put("queryName", name.toString());
+      outputs.put("smpBaseUrl", smpUrl);
+      outputs.put("rcode", Rcode.string(rcode));
+      return new AdapterResult(
+          rcode == Rcode.NOERROR ? "SUCCESS" : "DNS_ERROR",
+          rcode,
+          "Published " + name + " NAPTR U Meta:SMP -> " + smpUrl + " (" + Rcode.string(rcode) + ")",
+          Map.of("DNS-Rcode", Rcode.string(rcode)),
+          Duration.between(started, Instant.now()),
+          List.of(new Evidence("dns.publish", Instant.now(), Map.of(
+              "queryName", name.toString(),
+              "zone", zoneName.toString(),
+              "smpBaseUrl", smpUrl,
+              "server", server.toString(),
+              "responseCode", Rcode.string(rcode)))),
+          outputs);
+    } catch (IOException ex) {
+      throw new AdapterException("DNS publish failed: " + ex.getMessage(), ex, true);
+    }
+  }
+
+  @Override
+  public void cleanup(TargetConfig target, AdapterContext context) throws AdapterException {
+    InetSocketAddress server;
+    try {
+      server = laboratoryServer(target);
+    } catch (AdapterException ex) {
+      return;
+    }
+    for (Published record : List.copyOf(published)) {
+      if (!record.server().equals(server)) continue;
+      try {
+        Update update = new Update(record.zone());
+        update.delete(record.name());
+        SimpleResolver resolver = new SimpleResolver(server);
+        resolver.setTimeout(Duration.ofSeconds(3));
+        resolver.setTCP(true);
+        int rcode = resolver.send(update).getRcode();
+        if (rcode != Rcode.NOERROR) {
+          throw new AdapterException("DNS cleanup of " + record.name() + " returned "
+              + Rcode.string(rcode), true);
+        }
+        published.remove(record);
+      } catch (IOException ex) {
+        throw new AdapterException("DNS cleanup of " + record.name() + " failed: "
+            + ex.getMessage(), ex, true);
+      }
+    }
+  }
+
+  private static InetSocketAddress laboratoryServer(TargetConfig target) throws AdapterException {
+    URI endpoint = target.baseUrl();
+    if (endpoint == null || endpoint.getHost() == null) {
+      throw new AdapterException("DNS target must declare a resolver host", false);
+    }
+    InetSocketAddress address = new InetSocketAddress(
+        endpoint.getHost(), endpoint.getPort() > 0 ? endpoint.getPort() : 53);
+    if (address.getAddress() == null || !address.getAddress().isLoopbackAddress()) {
+      throw new AdapterException(
+          PUBLISH_ACTION + " only updates loopback laboratory DNS servers, not " + endpoint, false);
+    }
+    return address;
+  }
+
+  private static boolean isProduction(String name) {
+    return matches(name, PRODUCTION_SUFFIXES);
+  }
+
+  private static boolean matches(String name, Set<String> suffixes) {
+    String normalized = name.toLowerCase(Locale.ROOT);
+    if (normalized.endsWith(".")) normalized = normalized.substring(0, normalized.length() - 1);
+    for (String suffix : suffixes) {
+      if (normalized.equals(suffix) || normalized.endsWith("." + suffix)) return true;
+    }
+    return false;
+  }
+
+  private record Published(InetSocketAddress server, Name zone, Name name) {}
+
   /**
    * Uses an explicit {@code name}, or derives the Peppol SML U-NAPTR name of a participant with the
    * reference implementation from peppol-commons (hashed, lower-cased value plus scheme and zone).
@@ -220,15 +360,10 @@ public final class DnsAdapter implements TargetAdapter {
   }
 
   private static void checkQueryName(String queryName, boolean allowProduction) throws AdapterException {
-    if (allowProduction) return;
-    String normalized = queryName.toLowerCase(Locale.ROOT);
-    if (normalized.endsWith(".")) normalized = normalized.substring(0, normalized.length() - 1);
-    for (String suffix : PRODUCTION_SUFFIXES) {
-      if (normalized.equals(suffix) || normalized.endsWith("." + suffix)) {
-        throw new AdapterException(
-            "Production DNS name '" + queryName + "' is blocked; pass --allow-production explicitly",
-            false);
-      }
+    if (!allowProduction && isProduction(queryName)) {
+      throw new AdapterException(
+          "Production DNS name '" + queryName + "' is blocked; pass --allow-production explicitly",
+          false);
     }
   }
 }
