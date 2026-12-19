@@ -69,7 +69,8 @@ public final class ScenarioEngine {
             target, new AdapterRequest(step.action(), parameters, Duration.ofMillis(timeoutMs)), context);
         if ("SKIPPED".equalsIgnoreCase(actual.outcome())) {
           steps.add(new StepRunResult(
-              step.id(), ScenarioStatus.SKIPPED, actual.body(), reportSafe(actual), List.of()));
+              step.id(), ScenarioStatus.SKIPPED, actual.body(), reportSafe(actual), List.of(),
+              step.action()));
           scenarioStatus = ScenarioStatus.SKIPPED;
           message = actual.body();
           break;
@@ -79,7 +80,7 @@ public final class ScenarioEngine {
         steps.add(new StepRunResult(
             step.id(), status,
             failures.isEmpty() ? "Expectations passed" : String.join("; ", failures),
-            reportSafe(actual), failures));
+            reportSafe(actual), failures, step.action()));
         if (!failures.isEmpty()) {
           scenarioStatus = ScenarioStatus.FAILED;
           message = "Step '" + step.id() + "' failed: " + String.join("; ", failures);
@@ -95,19 +96,22 @@ public final class ScenarioEngine {
                 ScenarioStatus.SKIPPED,
                 NOT_RUN + ": route stopped at '" + step.id() + "' (" + actual.outcome() + ")",
                 null,
-                List.of()));
+                List.of(),
+                remaining.action()));
           }
           break;
         }
       } catch (AdapterException ex) {
         ScenarioStatus status = ex.isInfrastructureFailure() ? ScenarioStatus.ERROR : ScenarioStatus.FAILED;
-        steps.add(new StepRunResult(step.id(), status, ex.getMessage(), null, List.of(ex.getMessage())));
+        steps.add(new StepRunResult(
+            step.id(), status, ex.getMessage(), null, List.of(ex.getMessage()), step.action()));
         scenarioStatus = status;
         message = ex.getMessage();
         break;
       } catch (IllegalArgumentException ex) {
         steps.add(new StepRunResult(
-            step.id(), ScenarioStatus.ERROR, ex.getMessage(), null, List.of(ex.getMessage())));
+            step.id(), ScenarioStatus.ERROR, ex.getMessage(), null, List.of(ex.getMessage()),
+            step.action()));
         scenarioStatus = ScenarioStatus.ERROR;
         message = ex.getMessage();
         break;

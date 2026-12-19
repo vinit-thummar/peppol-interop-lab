@@ -113,7 +113,20 @@ class PeppolLabTest {
             "route-smp-participant-missing",
             "observed-failure=retrieve-metadata",
             "route-as4-http-failure",
-            "observed-failure=deliver-as4");
+            "observed-failure=deliver-as4",
+            "PASSED  invoice-bis-billing-route",
+            "contract=PASSED observed=ROUTE_COMPLETED",
+            "observations: as4Receipt=RECEIVED",
+            "receiverCorrelation=VERIFIED",
+            "businessAcceptance=NOT_OBSERVED",
+            "contract=PASSED observed=STOPPED stopped-at=validate-invoice stage=validation outcome=INVALID",
+            "profile=peppol-bis-billing-3@2026.5 ruleset=eu.peppol.bis3:invoice:2026.5 "
+                + "rules=com.helger.phive.rules:phive-rules-peppol:4.4.2",
+            "rule BR-CO-15 [ERROR] at ",
+            "deliver-invoice  [NOT_RUN]  stage=as4",
+            "observations: as4Receipt=NOT_RUN businessAcceptance=NOT_RUN",
+            "stopped-at=check-capability stage=smp outcome=CAPABILITY_MISSING")
+        .doesNotContain("businessDocumentBase64", "<Invoice", "LAB-BIS-0001");
     assertThat(Files.readString(output.resolve("route-summary.json")))
         .contains(
             "receiverCertificateSha256",
@@ -121,7 +134,18 @@ class PeppolLabTest {
             "NXDOMAIN",
             "INVALID_METADATA",
             "HTTP_ERROR")
-        .doesNotContain("receiverCertificateBase64", "PRIVATE KEY");
+        .doesNotContain("receiverCertificateBase64", "PRIVATE KEY", "businessDocumentBase64");
+    assertThat(Files.readString(output.resolve("junit.xml")))
+        .contains(
+            "<property name=\"stoppedAtStage\" value=\"validation\"/>",
+            "<property name=\"ruleIds\" value=\"BR-CO-15\"/>",
+            "<property name=\"rulesetId\" value=\"eu.peppol.bis3:invoice:2026.5\"/>",
+            "<property name=\"receiverCorrelation\" value=\"VERIFIED\"/>",
+            "<property name=\"businessAcceptance\" value=\"NOT_OBSERVED\"/>",
+            "<property name=\"rulesetId\" value=\"org.peppol.pint.sg:invoice:1.4.1\"/>",
+            "<property name=\"deliveryProof\" value=\"VALIDATION_ONLY\"/>",
+            "<property name=\"ruleIds\" value=\"BR-108-GST-SG\"/>")
+        .doesNotContain("businessDocumentBase64", "LAB-BIS-0001");
   }
 
   @Test

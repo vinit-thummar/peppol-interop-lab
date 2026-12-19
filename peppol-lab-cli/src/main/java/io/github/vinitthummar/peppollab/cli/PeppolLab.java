@@ -232,8 +232,11 @@ public final class PeppolLab implements Runnable {
     }
 
     private static void print(RunReport report) {
-      report.scenarios().forEach(s -> System.out.printf("%-8s %s%s%n", s.status(), s.name(),
-          s.status() == ScenarioStatus.PASSED ? "" : " — " + s.message()));
+      report.scenarios().forEach(s -> {
+        System.out.printf("%-8s %s%s%n", s.status(), s.name(),
+            s.status() == ScenarioStatus.PASSED ? "" : " — " + s.message());
+        ReportWriter.consoleDetail(s).forEach(line -> System.out.println("         " + line));
+      });
       System.out.printf("Summary: %d passed, %d failed, %d skipped, %d errors%n",
           report.passed(), report.failed(), report.skipped(), report.errors());
     }
