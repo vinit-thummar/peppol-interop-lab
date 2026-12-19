@@ -31,6 +31,11 @@ See the [official eDelivery specification catalogue](https://docs.peppol.eu/edel
   receiver certificate published by that SMP.
 - Hop-specific Route Proof failures for DNS absence, missing participants, malformed SMP metadata,
   and a failing discovered AS4 endpoint.
+- Versioned invoice validation against an explicitly selected Peppol profile and release
+  (BIS Billing 3.0 `2026.5`, PINT SG `1.4.1`) using the published XSD and Schematron through PHIVE.
+- An invoice-aware Route Proof: the validated invoice's identifiers drive DNS discovery and the SMP
+  capability check, and the same invoice is delivered in a Peppol SBDH and correlated with what the
+  receiver observed.
 - Console, JSON, and JUnit XML results with stable exit codes.
 - Production-domain guard and environment/file-only secret references.
 
@@ -43,6 +48,97 @@ payload. A controlled in-transit bit flip after signing and encryption also veri
 ciphertext is rejected before delivery, while a separate ephemeral CA proves that an untrusted
 sender certificate cannot reach payload processing. These are deterministic preflight contracts,
 not a claim of OpenPeppol conformance or accreditation.
+
+## Invoice quickstart
+
+One command answers three questions about an invoice:
+
+1. Does it pass the selected Peppol billing rules?
+2. Does the receiver's SMP advertise the needed document and process?
+3. Can the Access Point deliver it through the SMP-discovered endpoint and certificate, with the
+   receipt correlated to what the receiver observed?
+
+Build once, then run a passing route and a failing route from the packaged JAR:
+
+```bash
+mvn -B -ntp clean verify
+SCENARIOS=peppol-lab-cli/src/main/resources/scenarios/v0.1
+
+# Passes: valid BIS invoice -> DNS -> SMP capability -> AS4 -> correlated receipt (exit 0)
+java -jar peppol-lab-cli/target/peppol-lab.jar run $SCENARIOS/invoice-bis-billing-route.yaml
+
+# Stops before DNS or AS4: the invoice breaks BR-CO-15. The scenario expects this, so it passes
+# (exit 0) and reports where the route stopped.
+java -jar peppol-lab-cli/target/peppol-lab.jar run $SCENARIOS/invoice-bis-billing-rule-violation.yaml
+```
+
+```text
+PASSED   invoice-bis-billing-route
+         contract=PASSED observed=ROUTE_COMPLETED
+         profile=peppol-bis-billing-3@2026.5 ruleset=eu.peppol.bis3:invoice:2026.5 rules=com.helger.phive.rules:phive-rules-peppol:4.4.2 delivery-proof=LOCAL_ROUTE verdict=SUCCESS errors=0 warnings=0
+         observations: as4Receipt=RECEIVED receiptMessageId=…@phase4 receiverCorrelation=VERIFIED sbdhInstanceIdentifier=… businessAcceptance=NOT_OBSERVED
+
+PASSED   invoice-bis-billing-rule-violation
+         contract=PASSED observed=STOPPED stopped-at=validate-invoice stage=validation outcome=INVALID
+         profile=peppol-bis-billing-3@2026.5 ruleset=eu.peppol.bis3:invoice:2026.5 rules=com.helger.phive.rules:phive-rules-peppol:4.4.2 delivery-proof=LOCAL_ROUTE verdict=INVALID errors=1 warnings=0
+         rule BR-CO-15 [ERROR] at /:Invoice[1]
+         observations: as4Receipt=NOT_RUN businessAcceptance=NOT_RUN
+```
+
+To validate your own invoice, save this as `validate-my-invoice.yml`. A plain `document` path
+resolves from the current directory.
+
+```yaml
+apiVersion: peppol-interop-lab/v1alpha1
+kind: Scenario
+metadata:
+  name: validate-my-invoice
+  description: Validates my invoice against Peppol BIS Billing 3.0 release 2026.5
+  tags: [document-validation]
+specifications: { smp: "1.4.0", as4: "2.0.3", sbdh: "2.0.2" }
+requires: [DOCUMENT_VALIDATION]
+steps:
+  - id: validate-invoice
+    target: document-validator
+    action: document.validate
+    with:
+      profile: peppol-bis-billing-3
+      release: "2026.5"
+      document: my-invoice.xml
+    expect:
+      outcome: SUCCESS
+```
+
+```bash
+java -jar peppol-lab-cli/target/peppol-lab.jar run validate-my-invoice.yml
+```
+
+A valid invoice exits 0. A rule violation exits 1 and lists the rule IDs and locations. An
+unregistered profile or release exits 2 before anything runs.
+
+### Support matrix
+
+| Profile | Release | Rule set | Document | Test mode |
+|---|---|---|---|---|
+| Peppol BIS Billing 3.0.21 (`peppol-bis-billing-3`) | `2026.5` | `eu.peppol.bis3:invoice:2026.5` | UBL Invoice | **Local route**: validation, DNS, SMP capability, AS4 delivery, receiver correlation |
+| Peppol PINT Singapore (`peppol-pint-sg-billing`) | `1.4.1` | `org.peppol.pint.sg:invoice:1.4.1` | UBL Invoice | **Validation only** |
+
+Rules come from `phive-rules` 4.4.2 (PHIVE 12.1.0). Credit notes, other jurisdictions, and other
+releases are not registered yet. The bundled invoice scenarios also cover:
+
+- an SG invoice that breaks `BR-108-GST-SG`;
+- a profile mismatch;
+- a receiver whose SMP lacks the billing process, which stops at the SMP with `CAPABILITY_MISSING`;
+- a receiver whose SMP lacks the invoice document, which stops at the SMP with HTTP 404.
+
+In every case nothing is sent over AS4. See [docs/validation.md](docs/validation.md) for identifiers,
+outputs, error handling, and how to add a profile.
+
+**Validation and local delivery proof are not accreditation.** "Local route" means delivery between
+loopback fixtures with a per-run PKI. The rules are the published OpenPeppol artefacts, but the
+[OpenPeppol Testbed](https://peppol.org/tools-support/testbed/) remains the authoritative path for
+conformance and accreditation. A signed AS4 receipt proves transport receipt only, so business
+acceptance is reported separately as `NOT_OBSERVED`.
 
 ## Peppol Route Proof
 
@@ -240,7 +336,10 @@ domains are blocked unless `--allow-production` is supplied explicitly.
 
 - `peppol-lab-api`: stable scenario and adapter contracts.
 - `peppol-lab-core`: loading, validation, execution, safety, fixtures, and reports.
-- `peppol-lab-adapters`: standard SMP, phase4-profiled AS4, and phoss adapters.
+- `peppol-lab-validation`: billing-profile registry, PHIVE document validation, and synthetic
+  invoices.
+- `peppol-lab-adapters`: DNS, standard SMP (with capability checks), phase4-profiled AS4 with SBDH
+  invoice delivery, and phoss adapters.
 - `peppol-lab-cli`: CLI, bundled scenario pack, JSON Schema, and runnable JAR.
 
 The project is independent and vendor-neutral. phax components are the first reference integration,
