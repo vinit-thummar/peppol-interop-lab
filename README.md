@@ -36,6 +36,8 @@ See the [official eDelivery specification catalogue](https://docs.peppol.eu/edel
 - An invoice-aware Route Proof: the validated invoice's identifiers drive DNS discovery and the SMP
   capability check, and the same invoice is delivered in a Peppol SBDH and correlated with what the
   receiver observed.
+- A local, opt-in route through real phoss SMP and phoss AP products, which confirms through phoss
+  AP's own API that it received the same invoice (bring your own OpenPeppol TEST certificate).
 - Console, JSON, and JUnit XML results with stable exit codes.
 - Production-domain guard and environment/file-only secret references.
 
@@ -251,9 +253,44 @@ SMP with `SMP_SIGNATURE_UNTRUSTED`, with no AS4 send. The phoss records and the 
 record are removed after each scenario.
 
 This disposable environment uses phoss SMP's documented initial administrator account solely on
-the isolated local network. It must never be exposed or reused as a production deployment. The
-phoss AP example remains opt-in because the AP intentionally requires a correctly configured
-official Peppol test identity and trust chain; the laboratory never bundles those credentials.
+the isolated local network. It must never be exposed or reused as a production deployment.
+
+### Real receiving Access Point: phoss AP (local, opt-in)
+
+`examples/phoss-ap-route/` replaces the last fixture with a real product. phoss AP 0.15.1, backed by
+PostgreSQL, receives the invoice, so the route runs through two real products:
+
+```text
+validate invoice -> describe phoss AP (its /as4 endpoint and certificate) -> provision phoss SMP
+  -> publish NAPTR -> discover phoss SMP through DNS -> verify its signed metadata
+  -> AS4 to phoss AP with the endpoint and certificate phoss SMP returned
+  -> confirm through phoss AP's inbound status API and its forwarded file that phoss AP received the
+     same SBDH, sender, receiver, document type, process, and business document
+```
+
+phoss AP only accepts messages signed by an OpenPeppol TEST Access Point certificate, so this
+environment needs your own test identity. The laboratory never bundles one, and it is not part of
+CI:
+
+```bash
+PEPPOL_AP_KEYSTORE=/path/to/your-peppol-test-ap.p12 \
+PEPPOL_AP_KEYSTORE_PASSWORD_FILE=/path/to/a-file-containing-only-its-password \
+./examples/phoss-ap-route/run-local.sh
+```
+
+Before anything starts, the launcher reads only the public certificates from the keystore and
+refuses it (exit code 2) unless its certificate is valid and chains to the Peppol ACCESS POINT TEST CA
+and Peppol Root TEST CA from the peppol-commons test truststore. A production certificate is
+therefore always refused. The seat ID and country come from the certificate. The lab sends as C2
+with the same identity that phoss AP receives with, so one test certificate is enough.
+
+The keystore and its password reach the containers only as Docker secrets. The per-run phoss AP
+configuration, database password, and API token live in a git-ignored, user-only `.state/` directory
+that is deleted when the run ends, together with the containers and volumes. phoss AP uses
+filesystem forwarding with MLS sending turned off, and it gets outbound network access only to
+check the certificate's revocation status with the Peppol TEST CA. Nothing is published on a host
+port. Reports go to `examples/phoss-ap-route/reports/`. If the run fails, phoss AP's log is saved
+there as well; it can contain identifiers, so do not share it publicly.
 
 ## Stage four foundation: connected route evidence
 

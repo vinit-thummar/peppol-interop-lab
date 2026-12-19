@@ -20,6 +20,7 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -70,6 +71,7 @@ public final class PhossAdapter implements TargetAdapter {
     return switch (request.action()) {
       case "phoss.submit" -> submit(target, request);
       case "phoss.status" -> status(target, request);
+      case PhossInboundObservation.ACTION -> observeInbound(target, request);
       case "smp.service-group.put" -> putServiceGroup(target, request, context);
       case "smp.service-group.get" -> getServiceGroup(target, request);
       case "smp.service-group.delete" -> deleteServiceGroup(target, request, context);
@@ -126,6 +128,30 @@ public final class PhossAdapter implements TargetAdapter {
         .timeout(request.timeout()).GET();
     authenticate(target, builder, true);
     return AdapterSupport.send(client, builder.build());
+  }
+
+  private AdapterResult observeInbound(TargetConfig target, AdapterRequest request)
+      throws AdapterException {
+    requireApApi(target);
+    String instanceId = requiredParameter(request, "sbdhInstanceIdentifier");
+    String directory = target.options().get("inboundDirectory");
+    if (directory == null || directory.isBlank()) {
+      throw new AdapterException(
+          "Target option 'inboundDirectory' must name the phoss AP filesystem forwarding directory",
+          true);
+    }
+    URI statusUri = PhossInboundObservation.statusUri(target.baseUrl(), instanceId);
+    HttpRequest.Builder probe = HttpRequest.newBuilder(statusUri);
+    authenticate(target, probe, true);
+    Map<String, List<String>> authHeaders = probe.build().headers().map();
+    return PhossInboundObservation.observe(
+        client,
+        statusUri,
+        builder -> authHeaders.forEach((name, values) -> values.forEach(v -> builder.header(name, v))),
+        Path.of(directory),
+        instanceId,
+        request.parameters(),
+        request.timeout());
   }
 
   private static byte[] payload(AdapterRequest request) throws AdapterException {

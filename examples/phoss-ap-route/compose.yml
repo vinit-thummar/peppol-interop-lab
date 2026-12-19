@@ -1,0 +1,169 @@
+name: peppol-interop-lab-phoss-ap
+
+# Local and opt-in only: start it with run-local.sh, which checks the Peppol TEST certificate and
+# generates every secret below into .state/ for the duration of the run.
+
+services:
+  smp-keystore-init:
+    image: maven:3.9.11-eclipse-temurin-21
+    environment:
+      LAB_KEYSTORE_PASSWORD: ${PHOSS_SMP_KEYSTORE_PASSWORD}
+    entrypoint: [/bin/sh, -ec]
+    command:
+      - >-
+        mkdir -p /data/keystore;
+        keytool -genkeypair
+        -alias lab-smp
+        -keyalg RSA
+        -keysize 2048
+        -validity 7
+        -dname 'CN=peppol-interop-lab,OU=Testing,O=Peppol Interop Lab,C=XX'
+        -storetype PKCS12
+        -keystore /data/keystore/lab-smp.p12
+        -storepass "$$LAB_KEYSTORE_PASSWORD"
+        -keypass "$$LAB_KEYSTORE_PASSWORD";
+        chmod 600 /data/keystore/lab-smp.p12
+    volumes:
+      - phoss-smp-data:/data
+    network_mode: none
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: [no-new-privileges:true]
+
+  phoss-smp:
+    image: ${PHOSS_SMP_IMAGE}
+    depends_on:
+      smp-keystore-init:
+        condition: service_completed_successfully
+    environment:
+      WEBAPP_DATAPATH: /var/lib/phoss-smp
+      SML_SMPID: PEPPOL-INTEROP-LAB
+      SMP_BACKEND: xml
+      SMP_KEYSTORE_TYPE: pkcs12
+      SMP_KEYSTORE_PATH: /var/lib/phoss-smp/keystore/lab-smp.p12
+      SMP_KEYSTORE_PASSWORD: ${PHOSS_SMP_KEYSTORE_PASSWORD}
+      SMP_KEYSTORE_KEY_ALIAS: lab-smp
+      SMP_KEYSTORE_KEY_PASSWORD: ${PHOSS_SMP_KEYSTORE_PASSWORD}
+    volumes:
+      - phoss-smp-data:/var/lib/phoss-smp
+    healthcheck:
+      test:
+        - CMD
+        - bash
+        - -c
+        - >-
+          exec 3<>/dev/tcp/127.0.0.1/8080;
+          printf 'GET /smp-ready HTTP/1.0\r\n\r\n' >&3;
+          read -r response <&3;
+          [[ $$response == *' 200 '* ]]
+      interval: 5s
+      timeout: 3s
+      retries: 24
+      start_period: 20s
+    networks: [laboratory]
+
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: phoss-ap
+      POSTGRES_USER: peppol
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+    secrets: [postgres_password]
+    healthcheck:
+      test: [CMD-SHELL, pg_isready -U peppol -d phoss-ap]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    security_opt: [no-new-privileges:true]
+    networks: [laboratory]
+
+  # phoss AP runs with the host user's UID (and the image's root group, which owns its data
+  # directory), so it can read the keystore and the secrets without them being world-readable.
+  phoss-ap:
+    image: ${PHOSS_AP_IMAGE}
+    user: "${LAB_UID:-10001}:0"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      JAVA_TOOL_OPTIONS: -Dconfig.file=/run/secrets/phoss_ap_config
+    secrets:
+      - phoss_ap_config
+      - peppol_ap_keystore
+    volumes:
+      - phoss-ap-data:/var/phoss-ap/data
+    healthcheck:
+      test: [CMD-SHELL, wget -qO- http://127.0.0.1:8080/actuator/health/readiness || exit 1]
+      interval: 5s
+      timeout: 3s
+      retries: 36
+      start_period: 20s
+    security_opt: [no-new-privileges:true]
+    # The egress network lets phoss AP check the revocation status of the Peppol TEST certificate
+    # with the Peppol TEST CA (OCSP/CRL). Nothing is published on the host.
+    networks: [laboratory, egress]
+
+  peppol-lab:
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+    command:
+      - run
+      - --config
+      - /work/config/peppol-lab.yml
+      - --output
+      - /work/reports
+      - /work/scenarios/invoice-route.yaml
+    depends_on:
+      phoss-smp:
+        condition: service_healthy
+      phoss-ap:
+        condition: service_healthy
+    environment:
+      PHOSS_SMP_USERNAME: admin@helger.com
+      PEPPOL_AP_KEY_ALIAS: ${PEPPOL_AP_KEY_ALIAS}
+      PEPPOL_AP_SEAT_ID: ${PEPPOL_AP_SEAT_ID}
+    user: "${LAB_UID:-10001}:${LAB_GID:-10001}"
+    secrets:
+      - phoss_smp_password
+      - phoss_ap_token
+      - peppol_ap_keystore
+      - peppol_ap_keystore_password
+      - peppol_ap_certificate
+      - peppol_ap_issuer
+    volumes:
+      - ./container/peppol-lab.yml:/work/config/peppol-lab.yml:ro
+      - ./invoice-route.yaml:/work/scenarios/invoice-route.yaml:ro
+      - ./reports:/work/reports
+      - phoss-ap-data:/work/phoss-ap-data:ro
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: [no-new-privileges:true]
+    networks: [laboratory]
+
+networks:
+  laboratory:
+    internal: true
+  egress: {}
+
+volumes:
+  phoss-smp-data:
+  phoss-ap-data:
+
+secrets:
+  phoss_smp_password:
+    file: ./.state/phoss-smp-password
+  postgres_password:
+    file: ./.state/postgres-password
+  phoss_ap_config:
+    file: ./.state/phoss-ap.properties
+  phoss_ap_token:
+    file: ./.state/phoss-ap-token
+  peppol_ap_keystore:
+    file: ${PEPPOL_AP_KEYSTORE:?set PEPPOL_AP_KEYSTORE through run-local.sh}
+  peppol_ap_keystore_password:
+    file: ${PEPPOL_AP_KEYSTORE_PASSWORD_FILE:?set PEPPOL_AP_KEYSTORE_PASSWORD_FILE through run-local.sh}
+  peppol_ap_certificate:
+    file: ./.state/ap-certificate.pem
+  peppol_ap_issuer:
+    file: ./.state/ap-issuer.pem

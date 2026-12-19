@@ -78,7 +78,7 @@ public final class DirectAs4Adapter implements TargetAdapter {
           target, context, "senderKeyPassword", "fixture:pki-password");
       String trustReference = setting(
           target, context, "trustCertificate", "fixture:pki-ca");
-      String keyAlias = target.options().getOrDefault("senderKeyAlias", "sender");
+      String keyAlias = option(target, "senderKeyAlias", "sender");
       password = AdapterSupport.secret(passwordReference).toCharArray();
       try (EphemeralPhase4CryptoFactory ignored = EphemeralPhase4CryptoFactory.load(
           path(keyStoreReference), keyAlias, password, certificate(path(trustReference)))) {
@@ -125,8 +125,8 @@ public final class DirectAs4Adapter implements TargetAdapter {
       throw new AdapterException("Cannot build the Peppol business envelope: " + ex.getMessage(), ex, false);
     }
     if (invoice != null && invoice.digestMismatch() != null) return invoice.digestMismatch();
-    String sender = AdapterSupport.parameter(request.parameters(), "sender", "POP000001");
-    String receiver = AdapterSupport.parameter(request.parameters(), "receiver", "POP000002");
+    String sender = partyId(target, request, "sender", "senderPartyId", "POP000001");
+    String receiver = partyId(target, request, "receiver", "receiverPartyId", "POP000002");
     String documentType = AdapterSupport.parameter(
         request.parameters(),
         "documentType",
@@ -164,7 +164,7 @@ public final class DirectAs4Adapter implements TargetAdapter {
     String receiverCertificateReference = receiverCertificateBase64 == null
         ? setting(target, context, "receiverCertificate", "fixture:pki-receiver-cert")
         : null;
-    String keyAlias = target.options().getOrDefault("senderKeyAlias", "sender");
+    String keyAlias = option(target, "senderKeyAlias", "sender");
 
     char[] password = AdapterSupport.secret(passwordReference).toCharArray();
     try (Phase4GlobalScope ignored = Phase4GlobalScope.open();
@@ -425,6 +425,26 @@ public final class DirectAs4Adapter implements TargetAdapter {
     if (error.getDescriptionValue() != null) details.add(error.getDescriptionValue());
     if (error.getErrorDetail() != null) details.add(error.getErrorDetail());
     return details.isEmpty() ? "Unspecified ebMS error" : String.join(": ", details);
+  }
+
+  /**
+   * AS4 party IDs (the APs' Peppol seat IDs): a step parameter wins, then the target option, so a
+   * real identity's seat ID never has to be written into a scenario.
+   */
+  private static String partyId(TargetConfig target, AdapterRequest request, String parameter,
+      String option, String fallback) throws AdapterException {
+    String value = AdapterSupport.parameter(request.parameters(), parameter, null);
+    return value != null ? value : option(target, option, fallback);
+  }
+
+  /** A plain target option that may also be an {@code env:} or {@code file:} reference. */
+  private static String option(TargetConfig target, String name, String fallback)
+      throws AdapterException {
+    String configured = target.options().get(name);
+    if (configured == null) return fallback;
+    return configured.startsWith("env:") || configured.startsWith("file:")
+        ? AdapterSupport.secret(configured).strip()
+        : configured;
   }
 
   private static String setting(

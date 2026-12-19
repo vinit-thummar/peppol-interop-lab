@@ -186,6 +186,15 @@ public final class ReportWriter {
     if (outputs.containsKey("sbdhInstanceIdentifier")) {
       observations.put("sbdhInstanceIdentifier", outputs.get("sbdhInstanceIdentifier"));
     }
+    // A real receiving AP is observed by a later step (for example phoss.inbound.observe); its
+    // verdict replaces the transport hop's NOT_AVAILABLE.
+    for (RouteHop later : hops.subList(hops.indexOf(delivery) + 1, hops.size())) {
+      String verdict = later.outputs().get("receiverCorrelation");
+      if (verdict != null && !ScenarioEngine.NOT_RUN.equals(later.outcome())) {
+        observations.put("receiverCorrelation", verdict);
+        observations.put("receiverObservedBy", later.id());
+      }
+    }
     observations.put("businessAcceptance", outputs.getOrDefault("businessAcceptance", "NOT_OBSERVED"));
     return observations;
   }
