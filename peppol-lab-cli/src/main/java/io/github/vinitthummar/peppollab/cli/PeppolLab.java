@@ -2,6 +2,7 @@ package io.github.vinitthummar.peppollab.cli;
 
 import io.github.vinitthummar.peppollab.api.*;
 import io.github.vinitthummar.peppollab.core.*;
+import io.github.vinitthummar.peppollab.validation.DocumentScenarioChecks;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -69,6 +70,7 @@ public final class PeppolLab implements Runnable {
               try { return loader.loadScenario(path); }
               catch (Exception ex) { throw new InvalidScenario(ex); }
             }).toList();
+        checkDocumentProfiles(scenarios);
         scenarios.forEach(s -> System.out.println("VALID  " + s.metadata().name()));
         return 0;
       } catch (InvalidScenario ex) {
@@ -79,6 +81,12 @@ public final class PeppolLab implements Runnable {
         return 2;
       }
     }
+  }
+
+  /** Rejects unknown billing profiles or releases before any scenario executes. */
+  static void checkDocumentProfiles(List<Scenario> scenarios) throws ScenarioValidationException {
+    List<String> violations = DocumentScenarioChecks.violations(scenarios);
+    if (!violations.isEmpty()) throw new ScenarioValidationException(violations);
   }
 
   @Command(name = "list", description = "List bundled scenario contracts")
@@ -199,6 +207,7 @@ public final class PeppolLab implements Runnable {
               try { return loader.loadScenario(path); }
               catch (Exception ex) { throw new InvalidScenario(ex); }
             }).toList();
+        checkDocumentProfiles(scenarios);
         try (EmbeddedLab lab = noFixtures ? null : EmbeddedLab.start();
              AdapterRegistry registry = AdapterRegistry.load()) {
           Map<String, String> runtime = lab == null ? Map.of() : lab.runtimeValues();
@@ -243,7 +252,9 @@ public final class PeppolLab implements Runnable {
             Map.of(
                 "senderKeyStore", "fixture:pki-untrusted-sender",
                 "senderKeyPassword", "fixture:pki-untrusted-password")),
-        "dns-fixture", new TargetConfig("dns", URI.create("fixture:dns"), Map.of())));
+        "dns-fixture", new TargetConfig("dns", URI.create("fixture:dns"), Map.of()),
+        "document-validator", new TargetConfig(
+            "document-validation", URI.create("embedded:phive"), Map.of())));
   }
 
   private static final class InvalidScenario extends RuntimeException {
@@ -269,6 +280,9 @@ public final class PeppolLab implements Runnable {
         dns-fixture:
           adapter: dns
           baseUrl: fixture:dns
+        document-validator:
+          adapter: document-validation
+          baseUrl: embedded:phive
       """;
 
   static final String SCENARIO_TEMPLATE = """

@@ -180,12 +180,16 @@ public final class ScenarioEngine {
         result.evidence(), outputs);
   }
 
-  private static boolean isRuntimeOnlyOutput(String name) {
+  /**
+   * Outputs that later steps may consume but reports must never contain: secrets, certificates,
+   * and business documents carried between steps as {@code *Base64} values.
+   */
+  static boolean isRuntimeOnlyOutput(String name) {
     String normalized = name.toLowerCase(Locale.ROOT);
     return normalized.contains("privatekey")
         || normalized.contains("password")
         || normalized.contains("secret")
-        || normalized.endsWith("certificatebase64");
+        || normalized.endsWith("base64");
   }
 
   private static long number(Object value, long fallback) {

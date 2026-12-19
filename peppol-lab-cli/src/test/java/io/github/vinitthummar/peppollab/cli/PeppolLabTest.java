@@ -80,9 +80,16 @@ class PeppolLabTest {
             "dns-controlled-timeout",
             "peppol-route-proof",
             "receiverCertificateSha256",
-            "payloadSha256")
+            "payloadSha256",
+            "invoice-pint-sg-valid",
+            "org.peppol.pint.sg:invoice:1.4.1",
+            "invoice-pint-sg-rule-violation",
+            "BR-108-GST-SG",
+            "invoice-profile-mismatch",
+            "LAB-PROFILE-CUSTOMIZATION-ID")
         .doesNotContain(
-            "receiverCertificateBase64", "pki-password", ".p12", "PRIVATE KEY");
+            "receiverCertificateBase64", "pki-password", ".p12", "PRIVATE KEY",
+            "businessDocumentBase64", "Interop Lab Seller", "<Invoice");
     assertThat(Files.readString(output.resolve("route-summary.txt")))
         .contains(
             "PEPPOL ROUTE PROOF",
@@ -104,6 +111,31 @@ class PeppolLabTest {
             "INVALID_METADATA",
             "HTTP_ERROR")
         .doesNotContain("receiverCertificateBase64", "PRIVATE KEY");
+  }
+
+  @Test
+  void unknownBillingProfileIsInvalidInputBeforeAnythingRuns() throws Exception {
+    Path scenario = temporary.resolve("unknown-profile.yaml");
+    Files.writeString(scenario, """
+        apiVersion: peppol-interop-lab/v1alpha1
+        kind: Scenario
+        metadata: { name: unknown-profile, description: x }
+        specifications: { smp: "1.4.0", as4: "2.0.3", sbdh: "2.0.2" }
+        requires: [DOCUMENT_VALIDATION]
+        steps:
+          - id: validate-invoice
+            target: document-validator
+            action: document.validate
+            with: { profile: peppol-pint-xx-billing, release: "9.9", document: bundled:x.xml }
+            expect: { outcome: SUCCESS }
+        """);
+    Path output = temporary.resolve("unknown-profile-evidence");
+
+    assertThat(new CommandLine(new PeppolLab()).execute("validate", scenario.toString()))
+        .isEqualTo(2);
+    assertThat(new CommandLine(new PeppolLab()).execute(
+        "run", "--output", output.toString(), scenario.toString())).isEqualTo(2);
+    assertThat(output).doesNotExist();
   }
 
   @Test
