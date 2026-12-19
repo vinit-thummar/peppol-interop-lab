@@ -26,6 +26,14 @@
       <version>${phase4.version}</version>
     </dependency>
     <dependency>
+      <groupId>com.helger.peppol</groupId>
+      <artifactId>peppol-sbdh</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.helger.peppol</groupId>
+      <artifactId>peppol-smp-client</artifactId>
+    </dependency>
+    <dependency>
       <groupId>jakarta.servlet</groupId>
       <artifactId>jakarta.servlet-api</artifactId>
       <version>${jakarta.servlet.version}</version>
@@ -40,6 +48,12 @@
       <groupId>dnsjava</groupId>
       <artifactId>dnsjava</artifactId>
       <version>${dnsjava.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>io.github.vinit-thummar</groupId>
+      <artifactId>peppol-lab-validation</artifactId>
+      <version>${project.version}</version>
+      <scope>test</scope>
     </dependency>
     <dependency>
       <groupId>org.junit.jupiter</groupId>

@@ -47,7 +47,11 @@ public final class StandardSmpAdapter implements TargetAdapter {
             new TargetConfig(target.adapter(), baseUrl, target.options()), path))
         .timeout(request.timeout()).header("Accept", "application/xml").GET().build();
     AdapterResult result = AdapterSupport.send(client, httpRequest);
-    return successful(result) ? validateMetadata(result) : result;
+    if (!successful(result)) return result;
+    AdapterResult validated = validateMetadata(result);
+    return "SUCCESS".equals(validated.outcome()) && SmpCapability.requested(request.parameters())
+        ? SmpCapability.check(validated, request.parameters())
+        : validated;
   }
 
   private static String lookupPath(AdapterRequest request) throws AdapterException {
@@ -63,7 +67,7 @@ public final class StandardSmpAdapter implements TargetAdapter {
     return path + "/services/" + pathSegment(documentScheme + "::" + documentValue);
   }
 
-  private static AdapterResult validateMetadata(AdapterResult result) {
+  static AdapterResult validateMetadata(AdapterResult result) {
     try {
       DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
       factory.setNamespaceAware(true);

@@ -32,7 +32,14 @@ final class BuiltinCatalog {
       "/scenarios/v0.1/route-dns-nxdomain.yaml",
       "/scenarios/v0.1/route-smp-participant-missing.yaml",
       "/scenarios/v0.1/route-smp-invalid-metadata.yaml",
-      "/scenarios/v0.1/route-as4-http-failure.yaml");
+      "/scenarios/v0.1/route-as4-http-failure.yaml",
+      "/scenarios/v0.1/invoice-bis-billing-route.yaml",
+      "/scenarios/v0.1/invoice-bis-billing-rule-violation.yaml",
+      "/scenarios/v0.1/invoice-bis-billing-receiver-missing-process.yaml",
+      "/scenarios/v0.1/invoice-bis-billing-receiver-missing-document.yaml",
+      "/scenarios/v0.1/invoice-pint-sg-valid.yaml",
+      "/scenarios/v0.1/invoice-pint-sg-rule-violation.yaml",
+      "/scenarios/v0.1/invoice-profile-mismatch.yaml");
 
   private BuiltinCatalog() {}
 

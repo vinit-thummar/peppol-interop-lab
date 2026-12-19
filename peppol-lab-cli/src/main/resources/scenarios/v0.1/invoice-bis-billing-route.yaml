@@ -1,0 +1,66 @@
+apiVersion: peppol-interop-lab/v1alpha1
+kind: Scenario
+metadata:
+  name: invoice-bis-billing-route
+  description: Validates a synthetic BIS Billing 3.0 invoice, discovers its receiver through DNS and SMP, checks the advertised capability, and delivers it in an SBDH over AS4 with receiver-side correlation
+  tags: [invoice, bis-billing, dns, smp, as4, positive, route-proof]
+specifications: { smp: "1.4.0", as4: "2.0.3", sbdh: "2.0.2" }
+requires: [DOCUMENT_VALIDATION, DNS_LOOKUP, SMP_LOOKUP, AS4_SEND, EVIDENCE]
+steps:
+  - id: validate-invoice
+    target: document-validator
+    action: document.validate
+    with:
+      profile: peppol-bis-billing-3
+      release: "2026.5"
+      document: bundled:bis-billing-invoice-valid.xml
+    expect:
+      outcome: SUCCESS
+      contains: ["ruleset=eu.peppol.bis3:invoice:2026.5", "errors=0"]
+  - id: discover-smp
+    target: dns-fixture
+    action: dns.lookup
+    with:
+      participantScheme: ${steps.validate-invoice.outputs.receiverParticipantScheme}
+      participantValue: ${steps.validate-invoice.outputs.receiverParticipantValue}
+      smlZone: sml.test
+      type: NAPTR
+      tcp: true
+    expect:
+      outcome: SUCCESS
+      headers: { DNS-Rcode: NOERROR }
+  - id: check-capability
+    target: smp-fixture
+    action: smp.get
+    with:
+      baseUrl: ${steps.discover-smp.outputs.smpBaseUrl}
+      participantScheme: ${steps.validate-invoice.outputs.receiverParticipantScheme}
+      participantValue: ${steps.validate-invoice.outputs.receiverParticipantValue}
+      documentScheme: ${steps.validate-invoice.outputs.documentTypeScheme}
+      documentValue: ${steps.validate-invoice.outputs.documentTypeValue}
+      requireProcessScheme: ${steps.validate-invoice.outputs.processScheme}
+      requireProcessValue: ${steps.validate-invoice.outputs.processValue}
+      requireTransportProfile: peppol-transport-as4-v2_0
+    expect:
+      status: 200
+      outcome: SUCCESS
+      contains: [peppol-transport-as4-v2_0]
+  - id: deliver-invoice
+    target: as4-fixture
+    action: as4.send
+    with:
+      endpointUrl: ${steps.check-capability.outputs.endpointUrl}
+      receiverCertificateBase64: ${steps.check-capability.outputs.receiverCertificateBase64}
+      messageId: invoice-route-001@interop-lab
+      receiver: POP000002
+      businessDocumentBase64: ${steps.validate-invoice.outputs.businessDocumentBase64}
+      expectedDocumentSha256: ${steps.validate-invoice.outputs.documentSha256}
+      senderParticipant: ${steps.validate-invoice.outputs.senderParticipantIdentifier}
+      receiverParticipant: ${steps.validate-invoice.outputs.receiverParticipantIdentifier}
+      documentTypeIdentifier: ${steps.validate-invoice.outputs.documentTypeIdentifier}
+      processIdentifier: ${steps.validate-invoice.outputs.processIdentifier}
+      countryC1: ${steps.validate-invoice.outputs.countryC1}
+    expect:
+      status: 200
+      outcome: SUCCESS
+      contains: [Receipt, correlation=VERIFIED, businessAcceptance=NOT_OBSERVED]

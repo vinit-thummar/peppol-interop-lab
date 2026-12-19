@@ -116,6 +116,13 @@ public final class DirectAs4Adapter implements TargetAdapter {
 
     String messageId = AdapterSupport.parameter(
         request.parameters(), "messageId", UUID.randomUUID() + "@interop-lab");
+    InvoiceDelivery invoice;
+    try {
+      invoice = InvoiceDelivery.from(request.parameters());
+    } catch (IOException ex) {
+      throw new AdapterException("Cannot build the Peppol business envelope: " + ex.getMessage(), ex, false);
+    }
+    if (invoice != null && invoice.digestMismatch() != null) return invoice.digestMismatch();
     String sender = AdapterSupport.parameter(request.parameters(), "sender", "POP000001");
     String receiver = AdapterSupport.parameter(request.parameters(), "receiver", "POP000002");
     String documentType = AdapterSupport.parameter(
@@ -130,10 +137,19 @@ public final class DirectAs4Adapter implements TargetAdapter {
         request.parameters(), "originalSender", "9915:sender");
     String finalRecipient = AdapterSupport.parameter(
         request.parameters(), "finalRecipient", "9915:receiver");
-    String payload = AdapterSupport.parameter(
-        request.parameters(),
-        "payload",
-        "<Invoice xmlns=\"urn:oasis:names:specification:ubl:schema:xsd:Invoice-2\"/>");
+    if (invoice != null) {
+      documentType = invoice.routing().documentType();
+      process = invoice.processValue();
+      originalSender = invoice.participantValue(invoice.routing().sender());
+      finalRecipient = invoice.participantValue(invoice.routing().receiver());
+    }
+    byte[] payload = invoice != null
+        ? invoice.envelope()
+        : AdapterSupport.parameter(
+            request.parameters(),
+            "payload",
+            "<Invoice xmlns=\"urn:oasis:names:specification:ubl:schema:xsd:Invoice-2\"/>")
+            .getBytes(StandardCharsets.UTF_8);
 
     String keyStoreReference = setting(
         target, context, "senderKeyStore", "fixture:pki-sender");
@@ -183,7 +199,7 @@ public final class DirectAs4Adapter implements TargetAdapter {
           .toPartyID(receiver)
           .toRole(CAS4.DEFAULT_RESPONDER_URL)
           .agreementRef(PeppolPMode.DEFAULT_AGREEMENT_ID)
-          .service(PROCESS_SCHEME, process)
+          .service(invoice == null ? PROCESS_SCHEME : invoice.processScheme(), process)
           .action(documentType)
           .addMessageProperty(MessageProperty.builder()
               .name(CAS4.ORIGINAL_SENDER)
@@ -194,7 +210,7 @@ public final class DirectAs4Adapter implements TargetAdapter {
               .type(PARTICIPANT_SCHEME)
               .value(finalRecipient))
           .payload(AS4OutgoingAttachment.builder()
-              .data(payload.getBytes(StandardCharsets.UTF_8))
+              .data(payload)
               .mimeTypeXML()
               .compressionGZIP()
               .contentID("payload@interop-lab"))
@@ -210,9 +226,10 @@ public final class DirectAs4Adapter implements TargetAdapter {
           messageId,
           payload,
           started);
-      return "SUCCESS".equals(result.outcome())
-          ? collectReceiverEvidence(target, request.timeout(), messageId, result)
-          : result;
+      if (!"SUCCESS".equals(result.outcome())) return result;
+      Map<String, String> observed = receiverObservation(target, request.timeout(), messageId);
+      AdapterResult withObservation = observed == null ? result : withReceiverObservation(result, observed);
+      return invoice == null ? withObservation : invoice.correlate(withObservation, observed);
     } catch (IOException | GeneralSecurityException | RuntimeException ex) {
       throw new AdapterException("AS4 cryptographic exchange failed: " + ex.getMessage(), ex, true);
     } finally {
@@ -229,11 +246,11 @@ public final class DirectAs4Adapter implements TargetAdapter {
     return AdapterSupport.send(client, request);
   }
 
-  private AdapterResult collectReceiverEvidence(
-      TargetConfig target, Duration timeout, String messageId, AdapterResult result)
-      throws AdapterException {
+  /** Returns the receiver's own observation of a message, or null when none is configured. */
+  private Map<String, String> receiverObservation(
+      TargetConfig target, Duration timeout, String messageId) throws AdapterException {
     String pathTemplate = target.options().get("fixtureEvidencePath");
-    if (pathTemplate == null || pathTemplate.isBlank()) return result;
+    if (pathTemplate == null || pathTemplate.isBlank()) return null;
 
     String encodedMessageId = URLEncoder.encode(messageId, StandardCharsets.UTF_8)
         .replace("+", "%20");
@@ -246,18 +263,25 @@ public final class DirectAs4Adapter implements TargetAdapter {
           "AS4 receiver evidence unavailable for message " + messageId, true);
     }
 
-    Map<String, Object> collected = new LinkedHashMap<>();
+    Map<String, String> collected = new LinkedHashMap<>();
     observation.body().lines()
         .filter(line -> line.contains("="))
         .map(line -> line.split("=", 2))
         .forEach(parts -> collected.put(parts[0], parts[1]));
-    Map<String, Object> attributes = Collections.unmodifiableMap(collected);
+    return Collections.unmodifiableMap(collected);
+  }
+
+  private static AdapterResult withReceiverObservation(
+      AdapterResult result, Map<String, String> observed) {
     List<Evidence> evidence = new ArrayList<>(result.evidence());
-    evidence.add(new Evidence("as4.receiver-observation", Instant.now(), attributes));
+    evidence.add(new Evidence(
+        "as4.receiver-observation", Instant.now(), new LinkedHashMap<String, Object>(observed)));
+    StringBuilder body = new StringBuilder(result.body()).append("; receiver-observed");
+    observed.forEach((name, value) -> body.append(' ').append(name).append('=').append(value));
     return new AdapterResult(
         result.outcome(),
         result.statusCode(),
-        result.body() + "; receiver-observed " + observation.body().replace('\n', ' ').trim(),
+        body.toString(),
         result.headers(),
         result.duration(),
         evidence,
@@ -278,7 +302,7 @@ public final class DirectAs4Adapter implements TargetAdapter {
       StrictReceiptValidation validation,
       Ebms3SignalMessage signal,
       String messageId,
-      String payload,
+      byte[] payload,
       Instant started) {
     Duration duration = Duration.between(started, Instant.now());
     if (sendResult.isSuccess() && signal != null) {
@@ -349,13 +373,8 @@ public final class DirectAs4Adapter implements TargetAdapter {
     }
   }
 
-  private static String sha256(String value) {
-    try {
-      return java.util.HexFormat.of().formatHex(
-          MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8)));
-    } catch (GeneralSecurityException ex) {
-      throw new IllegalStateException("SHA-256 is unavailable", ex);
-    }
+  private static String sha256(byte[] value) {
+    return PeppolBusinessEnvelope.sha256(value);
   }
 
   private static List<String> signalErrors(Ebms3SignalMessage signal) {

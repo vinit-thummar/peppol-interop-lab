@@ -244,7 +244,7 @@ final class Phase4As4Fixture implements As4Fixture {
           if (bytes == null) return AS4MessageProcessorResult.createFailure();
           receivedMessages.put(
               userMessage.getMessageInfo().getMessageId(),
-              new ReceivedMessage(bytes, routingMetadata(userMessage)));
+              new ReceivedMessage(bytes, observation(userMessage, bytes)));
           return AS4MessageProcessorResult.createSuccess();
         } catch (Exception ex) {
           return AS4MessageProcessorResult.createFailure();
@@ -297,6 +297,23 @@ final class Phase4As4Fixture implements As4Fixture {
     message.routing().forEach(
         (name, value) -> body.append(name).append('=').append(value).append('\n'));
     respond(exchange, 200, "text/plain", body.toString());
+  }
+
+  /**
+   * Receiver-side observation: AS4 routing metadata plus, for Peppol business messages, what the
+   * reference SBDH reader establishes. Only identifiers and digests are kept, never the document.
+   */
+  private static Map<String, String> observation(Ebms3UserMessage message, byte[] payload) {
+    Map<String, String> values = new LinkedHashMap<>(routingMetadata(message));
+    values.put("payloadSha256", PeppolBusinessEnvelope.sha256(payload));
+    if (PeppolBusinessEnvelope.isEnvelope(payload)) {
+      try {
+        values.putAll(PeppolBusinessEnvelope.read(payload).values());
+      } catch (Exception ex) {
+        values.put("sbdhError", ex.getClass().getSimpleName());
+      }
+    }
+    return values;
   }
 
   private static Map<String, String> routingMetadata(Ebms3UserMessage message) {

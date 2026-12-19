@@ -1,0 +1,156 @@
+# Invoice validation and the invoice-aware Route Proof
+
+This page covers how Peppol Interop Lab validates business documents, how a validated invoice is
+carried through discovery and delivery, and what each result does and does not prove.
+
+## Support matrix
+
+This is exactly what the bundled scenarios test. Anything not listed here is untested.
+
+| Profile key | Release | Specification | Rule set (VESID) | Document | Customization ID | Process ID | Countries | Test mode |
+|---|---|---|---|---|---|---|---|---|
+| `peppol-bis-billing-3` | `2026.5` | Peppol BIS Billing 3.0.21, in force from 2026-08-17 | `eu.peppol.bis3:invoice:2026.5` | UBL 2.1 Invoice | `urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0` | `urn:fdc:peppol.eu:2017:poacc:billing:01:1.0` | Any. National rules apply as the official Schematron decides. | **Local route**: validation, DNS, SMP capability, AS4 delivery, and receiver correlation |
+| `peppol-pint-sg-billing` | `1.4.1` | Peppol PINT Singapore 1.4.1, in force from 2026-05-25 | `org.peppol.pint.sg:invoice:1.4.1` | UBL 2.1 Invoice | `urn:peppol:pint:billing-1@sg-1` | `urn:peppol:bis:billing` | SG | **Validation only** |
+
+| Library | Pinned version | Notes |
+|---|---|---|
+| `com.helger.phive.rules:phive-rules-peppol` / `phive-rules-peppol-pint` | 4.4.2 | Carries the published OpenPeppol XSD and Schematron artefacts |
+| `com.helger.phive:phive-*` | 12.1.0 | Validation engine |
+| `com.helger.peppol:peppol-sbdh`, `peppol-smp-client` | 12.6.0 | SBDH build and read, SML NAPTR naming |
+| `com.helger.phase4` | 4.5.4 | AS4 sender and the loopback receiver |
+
+Credit notes, other BIS documents, other PINT jurisdictions, and later rule releases are not
+registered. Selecting one fails before anything runs (see [Errors](#errors)).
+
+### Why these versions
+
+phive-rules 4.7.x fails at runtime on the phase4 4.5.4 classpath. Its newer BIS release, 2026.11, is
+not mandatory until 2027-02-22. The 4.4.2 line is the newest one that runs with phase4 4.5.4. It
+contains the BIS 2026.5 rules in force today and PINT SG 1.4.1. The versions are pinned in the root
+`pom.xml` and copied into evidence, so a dependency update is a visible change.
+
+## Selecting a profile
+
+A `document.validate` step names a profile **and** a release explicitly. There is no "latest" and
+no guessing from the document:
+
+```yaml
+- id: validate-invoice
+  target: document-validator
+  action: document.validate
+  with:
+    profile: peppol-bis-billing-3
+    release: "2026.5"
+    document: ./my-invoice.xml          # or bundled:<name>.xml, or file:/abs/path.xml
+```
+
+The adapter then:
+
+1. Parses the document securely. DOCTYPEs and external entities are refused, and the size limit is
+   16 MB.
+2. Checks the root element, `cbc:CustomizationID` and `cbc:ProfileID` against the selected profile.
+   A difference gives outcome `PROFILE_MISMATCH`, and no rules run.
+3. Runs the pinned XSD and Schematron through PHIVE. The outcome is `SUCCESS` or `INVALID`.
+
+Profiles and countries are many-to-many. A profile lists the countries it is scoped to (PINT SG
+lists `SG`), and one country can have several profiles. The lab never decides which national rules
+apply. That is left to the official Schematron for the selected release.
+
+## Outputs
+
+A successful validation exports the identifiers that later steps must use:
+
+| Output | Example (BIS) |
+|---|---|
+| `documentTypeScheme`, `documentTypeValue`, `documentTypeIdentifier` | `busdox-docid-qns::urn:oasis:names:specification:ubl:schema:xsd:Invoice-2::Invoice##urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0::2.1` |
+| `processScheme`, `processValue`, `processIdentifier` | `cenbii-procid-ubl::urn:fdc:peppol.eu:2017:poacc:billing:01:1.0` |
+| `receiverParticipant*`, `senderParticipant*` | From the buyer and seller `cbc:EndpointID`, as `iso6523-actorid-upis::<schemeID>:<value>` |
+| `countryC1` | Seller country, used for the SBDH `COUNTRY_C1` scope |
+| `documentSha256` | Digest of the exact validated bytes |
+| `profile`, `release`, `profileKey`, `rulesetId`, `deliveryProof` | Recorded in every result |
+
+The validated bytes also pass to the AS4 step as a runtime-only output. Like keys and passwords, they
+are never written to `results.json` or any other report.
+
+## The invoice route
+
+```text
+validate (pinned rules) ─> DNS U-NAPTR for the receiver participant ─> SMP capability check
+   ─> SBDH-wrapped invoice to the SMP-discovered endpoint and certificate ─> signed AS4 receipt
+   ─> receiver observation correlated with what was sent
+```
+
+- **DNS.** `dns.lookup` with `participantValue` and `smlZone` derives the SML name with
+  `PeppolNaptrURLProvider`. The production guard still applies to the derived name.
+- **SMP.** `smp.get` with `requireProcessValue` checks that the signed service metadata names the
+  validated document identifier and offers the process over `peppol-transport-as4-v2_0` inside its
+  activation window. It then exports that endpoint and its certificate. If not, the outcome is
+  `CAPABILITY_MISSING`. A receiver that does not publish the document at all answers with HTTP 404.
+- **AS4.** `as4.send` with `businessDocumentBase64` first refuses to send if the bytes differ from
+  `expectedDocumentSha256`. It then wraps them in a Peppol SBDH built with `peppol-sbdh`, and sends
+  them signed and encrypted to the discovered endpoint, encrypting for the discovered certificate.
+- **Correlation.** The receiver fixture reads the SBDH back. The sender then compares the instance
+  identifier, sender, receiver, document type, process, and an exclusive-C14N SHA-256 of the business
+  document. A difference gives `CORRELATION_MISMATCH`.
+
+Scenarios tagged `route-proof` stop at the first step whose outcome is not `SUCCESS`. Later hops are
+recorded as `NOT_RUN` and are never executed. That is how the negative scenarios prove an invalid
+invoice never reached DNS or AS4.
+
+### Receipt vs. business acceptance
+
+A signed AS4 receipt proves that the receiving Access Point accepted the message. It does not prove
+that the buyer accepted the invoice. Reports therefore list `as4Receipt` and `businessAcceptance`
+separately. `businessAcceptance` is always `NOT_OBSERVED` today, because no Invoice Response or MLS is
+exchanged.
+
+## Results and diagnostics
+
+Every invoice scenario reports the profile, release, rule set, pinned rule artefact, and delivery
+mode. Validation failures list stable rule IDs with an XPath or line/column location:
+
+```text
+PASSED   invoice-bis-billing-rule-violation
+         contract=PASSED observed=STOPPED stopped-at=validate-invoice stage=validation outcome=INVALID
+         profile=peppol-bis-billing-3@2026.5 ruleset=eu.peppol.bis3:invoice:2026.5 rules=com.helger.phive.rules:phive-rules-peppol:4.4.2 delivery-proof=LOCAL_ROUTE verdict=INVALID errors=1 warnings=0
+         rule BR-CO-15 [ERROR] at /:Invoice[1]
+         observations: as4Receipt=NOT_RUN businessAcceptance=NOT_RUN
+```
+
+`contract` is whether the scenario's expectations held. `observed` is how far the route actually got.
+A negative scenario passes its contract when the route stops where it is expected to stop.
+
+The same fields appear in `route-summary.json` and `route-summary.txt`, and as `<property>` elements
+on each JUnit test case (`stoppedAtStage`, `profile`, `rulesetId`, `ruleIds`, `as4Receipt`,
+`businessAcceptance`, and so on).
+
+Reports contain identifiers, digests, rule IDs, and locations only. Rule messages are not copied
+because they can quote invoice values. Invoice XML, Base64 payloads, keys, and passwords never appear.
+XSD errors are reported as `XSD:<cvc-key>`.
+
+## Errors
+
+| Situation | Result | Exit code |
+|---|---|---:|
+| Profile or release not registered | Rejected by `validate` and `run` before anything starts. The error lists the registered keys. | 2 |
+| Missing or unreadable `document` | Rejected before anything starts | 2 |
+| Rule set registered but unavailable or failing at runtime | `ERROR`, laboratory infrastructure failure | 3 |
+| Document breaks a rule | Outcome `INVALID`, with rule IDs | 0 if expected, otherwise 1 |
+| CustomizationID, ProfileID, or root does not match the selection | Outcome `PROFILE_MISMATCH` (`LAB-PROFILE-*`) | 0 if expected, otherwise 1 |
+
+## What this is not
+
+This is local evidence for development and CI. It is not conformance, certification, or
+accreditation. The [OpenPeppol Testbed](https://peppol.org/tools-support/testbed/) remains the
+authoritative path for that. "Local route" means delivery between loopback fixtures with a per-run
+PKI, not the Peppol network.
+
+## Adding a profile
+
+1. Add a `BillingProfile` entry to `BillingProfiles` with the exact release, rule-set VESID,
+   identifiers, effective date, and `DeliveryProof`. Start with `VALIDATION_ONLY`.
+2. Add a valid and an invalid synthetic document under
+   `peppol-lab-validation/src/main/resources/peppol-lab/documents/v0.1/`. Use no real participant
+   data.
+3. Add scenarios for both documents and list them in `BuiltinCatalog`.
+4. Promote the profile to `LOCAL_ROUTE` only after a route scenario delivers it through the fixtures.

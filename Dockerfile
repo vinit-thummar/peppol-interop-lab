@@ -4,11 +4,13 @@ WORKDIR /source
 COPY pom.xml ./
 COPY peppol-lab-api/pom.xml peppol-lab-api/pom.xml
 COPY peppol-lab-core/pom.xml peppol-lab-core/pom.xml
+COPY peppol-lab-validation/pom.xml peppol-lab-validation/pom.xml
 COPY peppol-lab-adapters/pom.xml peppol-lab-adapters/pom.xml
 COPY peppol-lab-cli/pom.xml peppol-lab-cli/pom.xml
 RUN mvn -B -ntp -Drevision="${LAB_VERSION}" dependency:go-offline
 COPY peppol-lab-api peppol-lab-api
 COPY peppol-lab-core peppol-lab-core
+COPY peppol-lab-validation peppol-lab-validation
 COPY peppol-lab-adapters peppol-lab-adapters
 COPY peppol-lab-cli peppol-lab-cli
 RUN mvn -B -ntp -Drevision="${LAB_VERSION}" clean verify

@@ -1,5 +1,9 @@
 package io.github.vinitthummar.peppollab.adapters;
 
+import com.helger.peppolid.IParticipantIdentifier;
+import com.helger.peppolid.factory.PeppolIdentifierFactory;
+import com.helger.smpclient.url.PeppolNaptrURLProvider;
+import com.helger.smpclient.url.SMPDNSResolutionException;
 import io.github.vinitthummar.peppollab.api.AdapterContext;
 import io.github.vinitthummar.peppollab.api.AdapterException;
 import io.github.vinitthummar.peppollab.api.AdapterRequest;
@@ -86,7 +90,7 @@ public final class DnsAdapter implements TargetAdapter {
     if (endpoint == null || endpoint.getHost() == null) {
       throw new AdapterException("DNS target must declare a resolver host", false);
     }
-    String queryName = AdapterSupport.parameter(request.parameters(), "name", "ok.sml.test");
+    String queryName = queryName(request.parameters());
     checkQueryName(queryName, context.allowProduction());
     String typeName = AdapterSupport.parameter(request.parameters(), "type", "NAPTR").toUpperCase(Locale.ROOT);
     int type = Type.value(typeName);
@@ -164,6 +168,36 @@ public final class DnsAdapter implements TargetAdapter {
       throw new AdapterException("DNS lookup failed: " + ex.getMessage(), ex, true);
     } catch (Exception ex) {
       throw new AdapterException("DNS lookup failed: " + ex.getMessage(), ex, true);
+    }
+  }
+
+  /**
+   * Uses an explicit {@code name}, or derives the Peppol SML U-NAPTR name of a participant with the
+   * reference implementation from peppol-commons (hashed, lower-cased value plus scheme and zone).
+   */
+  static String queryName(Map<String, Object> parameters) throws AdapterException {
+    String participantValue = AdapterSupport.parameter(parameters, "participantValue", null);
+    if (participantValue == null) {
+      return AdapterSupport.parameter(parameters, "name", "ok.sml.test");
+    }
+    if (parameters.containsKey("name")) {
+      throw new AdapterException("Use either 'name' or 'participantValue', not both", false);
+    }
+    String scheme = AdapterSupport.parameter(parameters, "participantScheme", "iso6523-actorid-upis");
+    String zone = AdapterSupport.parameter(parameters, "smlZone", null);
+    if (zone == null || zone.isBlank()) {
+      throw new AdapterException("Participant DNS lookup requires 'smlZone'", false);
+    }
+    IParticipantIdentifier participant =
+        PeppolIdentifierFactory.INSTANCE.createParticipantIdentifier(scheme, participantValue);
+    if (participant == null) {
+      throw new AdapterException(
+          "Invalid Peppol participant identifier " + scheme + "::" + participantValue, false);
+    }
+    try {
+      return PeppolNaptrURLProvider.INSTANCE.getDNSNameOfParticipant(participant, zone);
+    } catch (SMPDNSResolutionException ex) {
+      throw new AdapterException("Cannot derive the SML DNS name: " + ex.getMessage(), false);
     }
   }
 

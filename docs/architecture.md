@@ -4,7 +4,8 @@
 scenario YAML ──> validator ──> execution engine ──> TargetAdapter SPI
                                       │       ▲            ├─ DNS wire
                                       │       └─ outputs ───├─ standard SMP
-                                      │                    ├─ direct AS4
+                                      │                    ├─ direct AS4 (+ SBDH invoice)
+                                      │                    ├─ document validation (PHIVE)
                                       │                    └─ phoss
                                       │
                                       ├─ loopback DNS/SMP/AS4 fixtures
@@ -32,6 +33,17 @@ Scenarios tagged `route-proof` also produce a machine-readable `route-summary.js
 `route-summary.txt`. Each summary separates contract status from the observed protocol outcome. A
 negative scenario therefore passes when the expected route failure is preserved, while still naming
 the DNS, SMP, or AS4 hop where delivery stopped.
+
+Invoice routes start with a `document.validate` step. A versioned profile registry
+(`peppol-lab-validation`) maps an explicit profile and release to pinned rules, identifiers, and a
+delivery-proof mode. The step checks CustomizationID and ProfileID, runs the XSD and Schematron, and
+exports the document type, process, participants, and seller country. Those outputs feed the DNS
+participant lookup, the SMP capability check, and the SBDH that the AS4 adapter builds around the
+validated bytes. In a `route-proof` scenario, the engine stops at the first non-`SUCCESS` outcome
+and records later hops as `NOT_RUN`. A rejected invoice therefore produces evidence that discovery
+and delivery never started. The receiver fixture reads the SBDH back, so the sender can correlate
+identifiers and a canonical digest of the business document. The AS4 receipt and business
+acceptance remain separate observations. See [validation.md](validation.md).
 
 Adapters receive secrets by reference. They must not put authorization values, private keys, or full
 business payloads in evidence. Built-in fixtures listen on `127.0.0.1` with operating-system-assigned

@@ -1,0 +1,19 @@
+apiVersion: peppol-interop-lab/v1alpha1
+kind: Scenario
+metadata:
+  name: invoice-profile-mismatch
+  description: Refuses to validate a Singapore PINT invoice under the explicitly selected BIS Billing profile
+  tags: [document-validation, invoice, negative]
+specifications: { smp: "1.4.0", as4: "2.0.3", sbdh: "2.0.2" }
+requires: [DOCUMENT_VALIDATION]
+steps:
+  - id: validate-invoice
+    target: document-validator
+    action: document.validate
+    with:
+      profile: peppol-bis-billing-3
+      release: "2026.5"
+      document: bundled:pint-sg-invoice-valid.xml
+    expect:
+      outcome: PROFILE_MISMATCH
+      contains: [LAB-PROFILE-CUSTOMIZATION-ID, LAB-PROFILE-PROCESS-ID]

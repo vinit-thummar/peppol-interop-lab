@@ -1,0 +1,19 @@
+apiVersion: peppol-interop-lab/v1alpha1
+kind: Scenario
+metadata:
+  name: invoice-pint-sg-valid
+  description: Accepts a synthetic Singapore PINT invoice with the pinned PINT SG 1.4.1 rules (validation only)
+  tags: [document-validation, invoice, pint-sg, positive, validation-only]
+specifications: { smp: "1.4.0", as4: "2.0.3", sbdh: "2.0.2" }
+requires: [DOCUMENT_VALIDATION]
+steps:
+  - id: validate-invoice
+    target: document-validator
+    action: document.validate
+    with:
+      profile: peppol-pint-sg-billing
+      release: "1.4.1"
+      document: bundled:pint-sg-invoice-valid.xml
+    expect:
+      outcome: SUCCESS
+      contains: ["ruleset=org.peppol.pint.sg:invoice:1.4.1", "errors=0"]
