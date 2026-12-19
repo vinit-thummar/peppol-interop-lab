@@ -125,6 +125,43 @@ class ScenarioEngineTest {
     assertThat(report.scenarios().getFirst().message()).contains("--allow-production");
   }
 
+  @Test
+  void routeStopsAtTheFirstNonSuccessOutcomeAndRecordsLaterHopsAsNotRun() {
+    AtomicBoolean deliveryCalled = new AtomicBoolean();
+    TargetAdapter adapter = new TargetAdapter() {
+      @Override public String id() { return "chain"; }
+
+      @Override public Set<Capability> capabilities(TargetConfig target) { return Set.of(); }
+
+      @Override
+      public AdapterResult execute(
+          TargetConfig target, AdapterRequest request, AdapterContext context) {
+        if ("validate".equals(request.action())) {
+          return new AdapterResult("INVALID", null, "INVALID: BR-CO-15", Map.of(), Duration.ZERO,
+              List.of());
+        }
+        deliveryCalled.set(true);
+        return new AdapterResult("SUCCESS", 200, "delivered", Map.of(), Duration.ZERO, List.of());
+      }
+    };
+    Scenario scenario = scenario(List.of(
+        new ScenarioStep("validate", "target", "validate", Map.of(),
+            new StepExpectation(null, "INVALID", List.of("BR-CO-15"), List.of(), Map.of(), null)),
+        new ScenarioStep("deliver", "target", "deliver", Map.of(), expectation("delivered"))));
+
+    RunReport report = run(adapter, scenario);
+
+    assertThat(report.passed()).isOne();
+    assertThat(deliveryCalled).isFalse();
+    assertThat(report.scenarios().getFirst().steps())
+        .filteredOn(step -> step.id().equals("deliver"))
+        .singleElement()
+        .satisfies(step -> {
+          assertThat(step.status()).isEqualTo(ScenarioStatus.SKIPPED);
+          assertThat(step.message()).startsWith("NOT_RUN: route stopped at 'validate' (INVALID)");
+        });
+  }
+
   private RunReport run(TargetAdapter adapter) {
     Scenario scenario = new Scenario(
         Scenario.API_VERSION,

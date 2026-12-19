@@ -9,7 +9,11 @@ import java.nio.file.Path;
 import java.security.GeneralSecurityException;
 import java.security.cert.CertificateEncodingException;
 import java.util.Base64;
+import java.net.URLDecoder;
+import java.net.URLEncoder;
 import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.ServiceLoader;
 import java.util.concurrent.ExecutorService;
@@ -17,6 +21,16 @@ import java.util.concurrent.Executors;
 
 /** Deterministic loopback-only fixtures used by the bundled preflight scenarios. */
 public final class EmbeddedLab implements AutoCloseable {
+  static final String BIS_INVOICE = "busdox-docid-qns::"
+      + "urn:oasis:names:specification:ubl:schema:xsd:Invoice-2::Invoice##"
+      + "urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0::2.1";
+  static final String BIS_CREDIT_NOTE = "busdox-docid-qns::"
+      + "urn:oasis:names:specification:ubl:schema:xsd:CreditNote-2::CreditNote##"
+      + "urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0::2.1";
+  static final String BIS_BILLING =
+      "cenbii-procid-ubl::urn:fdc:peppol.eu:2017:poacc:billing:01:1.0";
+  static final String BIS_SELF_BILLING =
+      "cenbii-procid-ubl::urn:fdc:peppol.eu:2017:poacc:selfbilling:01:1.0";
   private final HttpServer smp;
   private final As4Fixture as4;
   private final DnsFixture dns;
@@ -133,6 +147,11 @@ public final class EmbeddedLab implements AutoCloseable {
       respond(exchange, 404, "application/xml", "<error>" + resource + " not found</error>");
       return;
     }
+    FixtureRoute route = FixtureRoute.parse(path);
+    if (route != null && CAPABILITIES.containsKey(route.participant())) {
+      handleCapabilityParticipant(exchange, route);
+      return;
+    }
     if (path.contains("/services/")) {
       String body = """
           <?xml version="1.0" encoding="UTF-8"?>
@@ -172,6 +191,117 @@ public final class EmbeddedLab implements AutoCloseable {
         </ServiceGroup>
         """;
     respond(exchange, 200, "application/xml", body);
+  }
+
+  /**
+   * Synthetic receivers whose SMP capabilities are derived from Peppol identifiers. Keys are
+   * participant identifiers ({@code scheme::value}, lower-cased); values map a document type
+   * identifier ({@code scheme::value}) to the processes advertised for it.
+   */
+  static final Map<String, Map<String, List<String>>> CAPABILITIES = Map.of(
+      "iso6523-actorid-upis::0088:0000000000024", Map.of(BIS_INVOICE, List.of(BIS_BILLING)),
+      "iso6523-actorid-upis::0088:0000000000031", Map.of(BIS_INVOICE, List.of(BIS_SELF_BILLING)),
+      "iso6523-actorid-upis::0088:0000000000048", Map.of(BIS_CREDIT_NOTE, List.of(BIS_BILLING)));
+
+  private void handleCapabilityParticipant(HttpExchange exchange, FixtureRoute route)
+      throws IOException {
+    Map<String, List<String>> documents = CAPABILITIES.get(route.participant());
+    String participantValue = route.participant().substring(route.participant().indexOf("::") + 2);
+    if (route.document() == null) {
+      StringBuilder references = new StringBuilder();
+      for (String document : documents.keySet().stream().sorted().toList()) {
+        references.append("    <ServiceMetadataReference href=\"")
+            .append(xml(smpBase(exchange) + "/" + encode(route.participant()) + "/services/"
+                + encode(document)))
+            .append("\"/>\n");
+      }
+      respond(exchange, 200, "application/xml", """
+          <?xml version="1.0" encoding="UTF-8"?>
+          <ServiceGroup xmlns="http://busdox.org/serviceMetadata/publishing/1.0/"
+                        xmlns:id="http://busdox.org/transport/identifiers/1.0/">
+            <id:ParticipantIdentifier scheme="iso6523-actorid-upis">%s</id:ParticipantIdentifier>
+            <ServiceMetadataReferenceCollection>
+          %s  </ServiceMetadataReferenceCollection>
+          </ServiceGroup>
+          """.formatted(xml(participantValue), references));
+      return;
+    }
+    List<String> processes = documents.get(route.document());
+    if (processes == null) {
+      respond(exchange, 404, "application/xml", "<error>document not found</error>");
+      return;
+    }
+    String[] document = route.document().split("::", 2);
+    StringBuilder processList = new StringBuilder();
+    for (String process : processes) {
+      String[] id = process.split("::", 2);
+      processList.append("""
+                <Process>
+                  <id:ProcessIdentifier scheme="%s">%s</id:ProcessIdentifier>
+                  <ServiceEndpointList><Endpoint transportProfile="peppol-transport-as4-v2_0">
+                    <EndpointReference xmlns="http://www.w3.org/2005/08/addressing"><Address>%s</Address></EndpointReference>
+                    <RequireBusinessLevelSignature>false</RequireBusinessLevelSignature>
+                    <ServiceActivationDate>2026-01-01T00:00:00Z</ServiceActivationDate>
+                    <ServiceExpirationDate>2099-12-31T23:59:59Z</ServiceExpirationDate>
+                    <Certificate>%s</Certificate>
+                    <ServiceDescription>Interop Lab capability fixture</ServiceDescription>
+                    <TechnicalContactUrl>mailto:fixture@example.invalid</TechnicalContactUrl>
+                  </Endpoint></ServiceEndpointList>
+                </Process>
+          """.formatted(xml(id[0]), xml(id[1]), xml(as4.endpoint().toString()),
+              receiverCertificateBase64()));
+    }
+    respond(exchange, 200, "application/xml", """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <SignedServiceMetadata xmlns="http://busdox.org/serviceMetadata/publishing/1.0/"
+                               xmlns:id="http://busdox.org/transport/identifiers/1.0/">
+          <ServiceMetadata>
+            <ServiceInformation>
+              <id:ParticipantIdentifier scheme="iso6523-actorid-upis">%s</id:ParticipantIdentifier>
+              <id:DocumentIdentifier scheme="%s">%s</id:DocumentIdentifier>
+              <ProcessList>
+        %s      </ProcessList>
+            </ServiceInformation>
+          </ServiceMetadata>
+        </SignedServiceMetadata>
+        """.formatted(xml(participantValue), xml(document[0]), xml(document[1]), processList));
+  }
+
+  private String smpBase(HttpExchange exchange) {
+    return "http://127.0.0.1:" + smp.getAddress().getPort();
+  }
+
+  private static String encode(String value) {
+    return URLEncoder.encode(value, StandardCharsets.UTF_8).replace("+", "%20");
+  }
+
+  private static String xml(String value) {
+    return value.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+        .replace("\"", "&quot;");
+  }
+
+  /** Participant and optional document type decoded from an SMP 1.x request path. */
+  record FixtureRoute(String participant, String document) {
+    static FixtureRoute parse(String rawPath) {
+      if (rawPath == null || rawPath.length() < 2) return null;
+      String[] parts = rawPath.substring(1).split("/services/", 2);
+      if (parts[0].contains("/")) return null;
+      try {
+        String participant = URLDecoder.decode(parts[0], StandardCharsets.UTF_8)
+            .toLowerCase(Locale.ROOT);
+        String document = null;
+        if (parts.length == 2) {
+          String decoded = URLDecoder.decode(parts[1], StandardCharsets.UTF_8);
+          int separator = decoded.indexOf("::");
+          if (separator < 0) return new FixtureRoute(participant, decoded);
+          document = decoded.substring(0, separator).toLowerCase(Locale.ROOT)
+              + decoded.substring(separator);
+        }
+        return new FixtureRoute(participant, document);
+      } catch (IllegalArgumentException ex) {
+        return null;
+      }
+    }
   }
 
   private String receiverCertificateBase64() throws IOException {

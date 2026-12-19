@@ -61,4 +61,42 @@ class DnsAdapterTest {
           .containsEntry("rcode", "NOERROR");
     }
   }
+
+  @Test
+  void derivesTheSmlNaptrNameFromTheParticipantWithTheReferenceHashing() throws Exception {
+    String derived = DnsAdapter.queryName(Map.of(
+        "participantScheme", "iso6523-actorid-upis",
+        "participantValue", "0088:0000000000024",
+        "smlZone", "sml.test"));
+
+    byte[] hash = java.security.MessageDigest.getInstance("SHA-256")
+        .digest("0088:0000000000024".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    String base32 = new org.apache.commons.codec.binary.Base32().encodeToString(hash)
+        .replace("=", "");
+    assertThat(derived.toLowerCase(java.util.Locale.ROOT).replaceAll("\\.$", ""))
+        .isEqualTo(base32.toLowerCase(java.util.Locale.ROOT) + ".iso6523-actorid-upis.sml.test");
+    assertThat(DnsAdapter.queryName(Map.of(
+            "participantValue", "0088:0000000000024", "smlZone", "sml.test")))
+        .isEqualTo(derived);
+  }
+
+  @Test
+  void participantLookupNeedsAZoneAndCannotAlsoNameTheRecord() {
+    assertThat(assertThrows(AdapterException.class, () -> DnsAdapter.queryName(Map.of(
+        "participantValue", "0088:0000000000024"))).getMessage()).contains("smlZone");
+    assertThat(assertThrows(AdapterException.class, () -> DnsAdapter.queryName(Map.of(
+        "participantValue", "0088:0000000000024", "smlZone", "sml.test", "name", "x.sml.test")))
+        .getMessage()).contains("either 'name' or 'participantValue'");
+  }
+
+  @Test
+  void participantDerivedNamesInProductionZonesAreBlocked() {
+    AdapterException blocked = assertThrows(AdapterException.class, () -> new DnsAdapter().execute(
+        new TargetConfig("dns", URI.create("dns://127.0.0.1:9"), Map.of()),
+        new AdapterRequest("dns.lookup", Map.of(
+            "participantValue", "0088:0000000000024",
+            "smlZone", "edelivery.tech.ec.europa.eu"), Duration.ofMillis(10)),
+        new AdapterContext(Path.of("reports"), false, Map.of())));
+    assertThat(blocked.getMessage()).contains("--allow-production");
+  }
 }

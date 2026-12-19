@@ -86,10 +86,21 @@ class PeppolLabTest {
             "invoice-pint-sg-rule-violation",
             "BR-108-GST-SG",
             "invoice-profile-mismatch",
-            "LAB-PROFILE-CUSTOMIZATION-ID")
+            "LAB-PROFILE-CUSTOMIZATION-ID",
+            "invoice-bis-billing-route",
+            "eu.peppol.bis3:invoice:2026.5",
+            "\"receiverCorrelation\" : \"VERIFIED\"",
+            "\"businessAcceptance\" : \"NOT_OBSERVED\"",
+            "invoice-bis-billing-rule-violation",
+            "BR-CO-15",
+            "invoice-bis-billing-receiver-missing-process",
+            "CAPABILITY_MISSING",
+            "invoice-bis-billing-receiver-missing-document",
+            "NOT_RUN: route stopped at 'validate-invoice' (INVALID)")
         .doesNotContain(
             "receiverCertificateBase64", "pki-password", ".p12", "PRIVATE KEY",
-            "businessDocumentBase64", "Interop Lab Seller", "<Invoice");
+            "businessDocumentBase64", "Interop Lab Seller", "<Invoice", "LAB-BIS-0001",
+            "StandardBusinessDocument");
     assertThat(Files.readString(output.resolve("route-summary.txt")))
         .contains(
             "PEPPOL ROUTE PROOF",

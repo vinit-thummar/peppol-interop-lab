@@ -13,6 +13,11 @@ import java.util.Map;
 import java.util.Set;
 
 public final class ScenarioEngine {
+  /** Scenarios with this tag are delivery routes: an observed stop ends the route. */
+  public static final String ROUTE_TAG = "route-proof";
+  /** Marker for route steps that were deliberately not executed. */
+  public static final String NOT_RUN = "NOT_RUN";
+  private static final String SUCCESS = "SUCCESS";
   private final LabConfig config;
   private final AdapterRegistry adapters;
   private final AdapterContext context;
@@ -51,7 +56,9 @@ public final class ScenarioEngine {
     Map<String, Map<String, String>> outputsByStep = new LinkedHashMap<>();
     ScenarioStatus scenarioStatus = ScenarioStatus.PASSED;
     String message = "All expectations passed";
-    for (ScenarioStep step : scenario.steps()) {
+    boolean route = scenario.metadata().tags().contains(ROUTE_TAG);
+    for (int index = 0; index < scenario.steps().size(); index++) {
+      ScenarioStep step = scenario.steps().get(index);
       TargetConfig target = requireTarget(step.target());
       TargetAdapter adapter = adapters.require(target.adapter());
       try {
@@ -75,10 +82,23 @@ public final class ScenarioEngine {
             reportSafe(actual), failures));
         if (!failures.isEmpty()) {
           scenarioStatus = ScenarioStatus.FAILED;
-          message = "Step '" + step.id() + "' failed";
+          message = "Step '" + step.id() + "' failed: " + String.join("; ", failures);
           break;
         }
         outputsByStep.put(step.id(), actual.outputs());
+        if (route && !SUCCESS.equalsIgnoreCase(actual.outcome())) {
+          // The expected stop was observed. Later hops are recorded, never executed, so the
+          // evidence proves that delivery did not continue past the failing stage.
+          for (ScenarioStep remaining : scenario.steps().subList(index + 1, scenario.steps().size())) {
+            steps.add(new StepRunResult(
+                remaining.id(),
+                ScenarioStatus.SKIPPED,
+                NOT_RUN + ": route stopped at '" + step.id() + "' (" + actual.outcome() + ")",
+                null,
+                List.of()));
+          }
+          break;
+        }
       } catch (AdapterException ex) {
         ScenarioStatus status = ex.isInfrastructureFailure() ? ScenarioStatus.ERROR : ScenarioStatus.FAILED;
         steps.add(new StepRunResult(step.id(), status, ex.getMessage(), null, List.of(ex.getMessage())));
