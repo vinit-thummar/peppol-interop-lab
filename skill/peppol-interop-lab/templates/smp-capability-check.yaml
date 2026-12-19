@@ -1,0 +1,28 @@
+# Checks that a TEST SMP publishes signed service metadata for one participant, document type, and
+# process over Peppol AS4. Fill in the identifiers, then run:
+#   peppol-lab doctor --config peppol-lab.yml --no-fixtures
+#   peppol-lab run --config peppol-lab.yml --no-fixtures --output reports smp-capability-check.yaml
+apiVersion: peppol-interop-lab/v1alpha1
+kind: Scenario
+metadata:
+  name: my-smp-capability
+  description: Checks that my test SMP advertises the invoice capability with signed metadata
+  tags: [smp]
+specifications: { smp: "1.4.0", as4: "2.0.3", sbdh: "2.0.2" }
+requires: [SMP_LOOKUP]
+steps:
+  - id: check-capability
+    target: my-test-smp
+    action: smp.get
+    with:
+      participantScheme: iso6523-actorid-upis
+      participantValue: "0088:1234567890128"
+      documentScheme: busdox-docid-qns
+      documentValue: "urn:oasis:names:specification:ubl:schema:xsd:Invoice-2::Invoice##urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0::2.1"
+      requireProcessScheme: cenbii-procid-ubl
+      requireProcessValue: "urn:fdc:peppol.eu:2017:poacc:billing:01:1.0"
+      requireTransportProfile: peppol-transport-as4-v2_0
+      requireSmpSignature: true
+    expect:
+      status: 200
+      outcome: SUCCESS

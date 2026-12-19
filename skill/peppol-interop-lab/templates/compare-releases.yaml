@@ -1,0 +1,30 @@
+# Validates the same invoice under the BIS Billing release in force now (2026.5) and the next one
+# (2026.11, mandatory from 2027-02-22). A failing step shows which release rejects it and why.
+#   peppol-lab run --output reports compare-releases.yaml
+apiVersion: peppol-interop-lab/v1alpha1
+kind: Scenario
+metadata:
+  name: compare-bis-billing-releases
+  description: Checks one invoice against BIS Billing releases 2026.5 and 2026.11
+  tags: [document-validation]
+specifications: { smp: "1.4.0", as4: "2.0.3", sbdh: "2.0.2" }
+requires: [DOCUMENT_VALIDATION]
+steps:
+  - id: current-release
+    target: document-validator
+    action: document.validate
+    with:
+      profile: peppol-bis-billing-3
+      release: "2026.5"
+      document: my-invoice.xml
+    expect:
+      outcome: SUCCESS
+  - id: next-release
+    target: document-validator
+    action: document.validate
+    with:
+      profile: peppol-bis-billing-3
+      release: "2026.11"
+      document: my-invoice.xml
+    expect:
+      outcome: SUCCESS

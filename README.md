@@ -344,6 +344,22 @@ java -jar peppol-lab-cli/target/peppol-lab.jar run \
   --config my-lab/peppol-lab.yml my-lab/example-scenario.yml
 ```
 
+## Agent skill
+
+`skill/peppol-interop-lab/` is an agent skill (`SKILL.md` plus references and scenario templates). It
+lets a coding agent such as Claude Code, Codex, or Cursor install a pinned, checksum-verified
+release of the CLI and run it on the user's machine, for example to validate an invoice, compare
+BIS releases, or check a test SMP. The skill tells the agent never to read keystores or passwords,
+never to lift the production guard on its own, and never to send invoices to outside services.
+
+```bash
+scripts/package-skill.sh 0.2.0            # zip from release tag v0.2.0, written to target/skill/
+scripts/package-skill.sh --dry-run 0.2.0  # local test build from the working tree
+```
+
+The zip has `SKILL.md` at its root and contains the bundled scenarios and JSON Schema from the same
+tag. It contains no JAR, keys, or binaries.
+
 ## Exit codes
 
 | Code | Meaning |

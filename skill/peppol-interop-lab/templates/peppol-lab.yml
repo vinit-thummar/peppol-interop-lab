@@ -1,0 +1,7 @@
+# Targets for checking the user's own TEST SMP. Never put a password or token in this file;
+# use env:NAME or file:/absolute/path references.
+targets:
+  my-test-smp:
+    adapter: standard-smp
+    # The SMP's base URL, for example https://smp.test.example.com
+    baseUrl: https://smp.test.example.com

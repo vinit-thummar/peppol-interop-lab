@@ -1,0 +1,23 @@
+# Validates one invoice against an explicitly chosen Peppol profile and release.
+# Set profile, release, and document, then run:
+#   peppol-lab run --output reports validate-invoice.yaml
+apiVersion: peppol-interop-lab/v1alpha1
+kind: Scenario
+metadata:
+  name: validate-my-invoice
+  description: Validates my invoice against the selected Peppol profile and release
+  tags: [document-validation]
+specifications: { smp: "1.4.0", as4: "2.0.3", sbdh: "2.0.2" }
+requires: [DOCUMENT_VALIDATION]
+steps:
+  - id: validate-invoice
+    target: document-validator
+    action: document.validate
+    with:
+      # peppol-bis-billing-3 (releases "2026.5", "2026.11") or peppol-pint-sg-billing ("1.4.1")
+      profile: peppol-bis-billing-3
+      release: "2026.5"
+      # Relative to the working directory, or file:/absolute/path.xml
+      document: my-invoice.xml
+    expect:
+      outcome: SUCCESS
