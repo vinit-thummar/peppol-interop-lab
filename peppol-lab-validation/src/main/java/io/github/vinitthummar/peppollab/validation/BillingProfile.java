@@ -18,7 +18,7 @@ import java.util.Optional;
  * @param id stable profile identifier used in scenarios, e.g. {@code peppol-bis-billing-3}
  * @param release rule release selected by scenarios, e.g. {@code 2026.5}
  * @param title human-readable specification title
- * @param specificationVersion version published in the specification, e.g. {@code 3.0.21}
+ * @param specificationVersion version published in the specification, e.g. {@code 3.0.22}
  * @param specificationUrl official specification location
  * @param jurisdictions ISO 3166-1 alpha-2 codes for jurisdiction-specific profiles; empty when the
  *     profile is not specific to one jurisdiction

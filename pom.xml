@@ -41,12 +41,14 @@
     <assertj.version>3.27.3</assertj.version>
     <bouncycastle.version>1.85</bouncycastle.version>
     <dnsjava.version>3.6.3</dnsjava.version>
-    <phase4.version>4.5.4</phase4.version>
-    <!-- Document validation and Peppol envelope libraries are pinned to the same ph-commons 12.3 /
-         peppol-commons 12.6 line that phase4 4.5.4 is built against. See docs/validation.md. -->
-    <peppol-commons.version>12.6.0</peppol-commons.version>
-    <phive.version>12.1.0</phive.version>
-    <phive-rules.version>4.4.2</phive-rules.version>
+    <phase4.version>4.9.3</phase4.version>
+    <ph-commons.version>12.9.0</ph-commons.version>
+    <!-- Document validation and Peppol envelope libraries are pinned to the exact peppol-commons,
+         PHIVE and phive-rules versions phase4 4.9.3 is built against. Change them together.
+         See docs/validation.md. -->
+    <peppol-commons.version>13.3.0</peppol-commons.version>
+    <phive.version>12.3.2</phive.version>
+    <phive-rules.version>4.7.3</phive-rules.version>
     <jakarta.servlet.version>6.0.0</jakarta.servlet.version>
     <jaxb.impl.version>4.0.9</jaxb.impl.version>
     <slf4j.version>2.0.18</slf4j.version>
@@ -58,6 +60,15 @@
         <groupId>com.fasterxml.jackson</groupId>
         <artifactId>jackson-bom</artifactId>
         <version>${jackson.version}</version>
+        <type>pom</type>
+        <scope>import</scope>
+      </dependency>
+      <dependency>
+        <!-- One ph-commons line for every module, matching phase4. Without it the validation
+             module, which does not depend on phase4, resolves older ph-commons jars. -->
+        <groupId>com.helger.commons</groupId>
+        <artifactId>ph-commons-bom</artifactId>
+        <version>${ph-commons.version}</version>
         <type>pom</type>
         <scope>import</scope>
       </dependency>

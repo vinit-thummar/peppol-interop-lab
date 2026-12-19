@@ -37,6 +37,8 @@ final class BuiltinCatalog {
       "/scenarios/v0.1/invoice-bis-billing-rule-violation.yaml",
       "/scenarios/v0.1/invoice-bis-billing-receiver-missing-process.yaml",
       "/scenarios/v0.1/invoice-bis-billing-receiver-missing-document.yaml",
+      "/scenarios/v0.1/invoice-bis-billing-2026-11-route.yaml",
+      "/scenarios/v0.1/invoice-bis-billing-release-difference.yaml",
       "/scenarios/v0.1/invoice-pint-sg-valid.yaml",
       "/scenarios/v0.1/invoice-pint-sg-rule-violation.yaml",
       "/scenarios/v0.1/invoice-profile-mismatch.yaml");

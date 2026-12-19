@@ -32,7 +32,7 @@ See the [official eDelivery specification catalogue](https://docs.peppol.eu/edel
 - Hop-specific Route Proof failures for DNS absence, missing participants, malformed SMP metadata,
   and a failing discovered AS4 endpoint.
 - Versioned invoice validation against an explicitly selected Peppol profile and release
-  (BIS Billing 3.0 `2026.5`, PINT SG `1.4.1`) using the published XSD and Schematron through PHIVE.
+  (BIS Billing 3 `2026.5` and `2026.11`, PINT SG `1.4.1`) using the published XSD and Schematron through PHIVE.
 - An invoice-aware Route Proof: the validated invoice's identifiers drive DNS discovery and the SMP
   capability check, and the same invoice is delivered in a Peppol SBDH and correlated with what the
   receiver observed.
@@ -75,12 +75,12 @@ java -jar peppol-lab-cli/target/peppol-lab.jar run $SCENARIOS/invoice-bis-billin
 ```text
 PASSED   invoice-bis-billing-route
          contract=PASSED observed=ROUTE_COMPLETED
-         profile=peppol-bis-billing-3@2026.5 ruleset=eu.peppol.bis3:invoice:2026.5 rules=com.helger.phive.rules:phive-rules-peppol:4.4.2 delivery-proof=LOCAL_ROUTE verdict=SUCCESS errors=0 warnings=0
+         profile=peppol-bis-billing-3@2026.5 ruleset=eu.peppol.bis3:invoice:2026.5 rules=com.helger.phive.rules:phive-rules-peppol:4.7.3 delivery-proof=LOCAL_ROUTE verdict=SUCCESS errors=0 warnings=0
          observations: as4Receipt=RECEIVED receiptMessageId=…@phase4 receiverCorrelation=VERIFIED sbdhInstanceIdentifier=… businessAcceptance=NOT_OBSERVED
 
 PASSED   invoice-bis-billing-rule-violation
          contract=PASSED observed=STOPPED stopped-at=validate-invoice stage=validation outcome=INVALID
-         profile=peppol-bis-billing-3@2026.5 ruleset=eu.peppol.bis3:invoice:2026.5 rules=com.helger.phive.rules:phive-rules-peppol:4.4.2 delivery-proof=LOCAL_ROUTE verdict=INVALID errors=1 warnings=0
+         profile=peppol-bis-billing-3@2026.5 ruleset=eu.peppol.bis3:invoice:2026.5 rules=com.helger.phive.rules:phive-rules-peppol:4.7.3 delivery-proof=LOCAL_ROUTE verdict=INVALID errors=1 warnings=0
          rule BR-CO-15 [ERROR] at /:Invoice[1]
          observations: as4Receipt=NOT_RUN businessAcceptance=NOT_RUN
 ```
@@ -120,11 +120,15 @@ unregistered profile or release exits 2 before anything runs.
 
 | Profile | Release | Rule set | Document | Test mode |
 |---|---|---|---|---|
-| Peppol BIS Billing 3.0.21 (`peppol-bis-billing-3`) | `2026.5` | `eu.peppol.bis3:invoice:2026.5` | UBL Invoice | **Local route**: validation, DNS, SMP capability, AS4 delivery, receiver correlation |
+| Peppol BIS Billing 3.0.22 (`peppol-bis-billing-3`), in force now | `2026.5` | `eu.peppol.bis3:invoice:2026.5` | UBL Invoice | **Local route**: validation, DNS, SMP capability, AS4 delivery, receiver correlation |
+| Peppol BIS Billing 3.1.0 (`peppol-bis-billing-3`), mandatory from 2027-02-22 | `2026.11` | `eu.peppol.bis3:invoice:2026.11` | UBL Invoice | **Local route** |
 | Peppol PINT Singapore (`peppol-pint-sg-billing`) | `1.4.1` | `org.peppol.pint.sg:invoice:1.4.1` | UBL Invoice | **Validation only** |
 
-Rules come from `phive-rules` 4.4.2 (PHIVE 12.1.0). Credit notes, other jurisdictions, and other
-releases are not registered yet. The bundled invoice scenarios also cover:
+Rules come from `phive-rules` 4.7.3 (PHIVE 12.3.2), the versions phase4 4.9.3 is built against.
+To check readiness for the next release, select `release: "2026.11"`. Credit notes, other
+jurisdictions, and other releases are not registered yet. The bundled invoice scenarios also cover:
+
+- one invoice that passes 2026.5 and fails 2026.11 (`PEPPOL-COMMON-R040`);
 
 - an SG invoice that breaks `BR-108-GST-SG`;
 - a profile mismatch;

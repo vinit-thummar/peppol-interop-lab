@@ -1,0 +1,29 @@
+apiVersion: peppol-interop-lab/v1alpha1
+kind: Scenario
+metadata:
+  name: invoice-bis-billing-release-difference
+  description: Validates one invoice under two explicitly selected BIS releases. A 12-digit GLN passes 2026.5 and fails 2026.11, which requires exactly 13 digits.
+  tags: [document-validation, invoice, bis-billing, release-comparison]
+specifications: { smp: "1.4.0", as4: "2.0.3", sbdh: "2.0.2" }
+requires: [DOCUMENT_VALIDATION]
+steps:
+  - id: validate-2026-5
+    target: document-validator
+    action: document.validate
+    with:
+      profile: peppol-bis-billing-3
+      release: "2026.5"
+      document: bundled:bis-billing-invoice-gln-12-digits.xml
+    expect:
+      outcome: SUCCESS
+      contains: ["ruleset=eu.peppol.bis3:invoice:2026.5", "errors=0"]
+  - id: validate-2026-11
+    target: document-validator
+    action: document.validate
+    with:
+      profile: peppol-bis-billing-3
+      release: "2026.11"
+      document: bundled:bis-billing-invoice-gln-12-digits.xml
+    expect:
+      outcome: INVALID
+      contains: ["ruleset=eu.peppol.bis3:invoice:2026.11", "PEPPOL-COMMON-R040"]

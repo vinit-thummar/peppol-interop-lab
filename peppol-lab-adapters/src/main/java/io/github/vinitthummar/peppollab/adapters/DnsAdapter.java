@@ -2,8 +2,7 @@ package io.github.vinitthummar.peppollab.adapters;
 
 import com.helger.peppolid.IParticipantIdentifier;
 import com.helger.peppolid.factory.PeppolIdentifierFactory;
-import com.helger.smpclient.url.PeppolNaptrURLProvider;
-import com.helger.smpclient.url.SMPDNSResolutionException;
+import com.helger.smpclient.url.dns.PeppolNaptrURLProvider;
 import io.github.vinitthummar.peppollab.api.AdapterContext;
 import io.github.vinitthummar.peppollab.api.AdapterException;
 import io.github.vinitthummar.peppollab.api.AdapterRequest;
@@ -196,7 +195,7 @@ public final class DnsAdapter implements TargetAdapter {
     }
     try {
       return PeppolNaptrURLProvider.INSTANCE.getDNSNameOfParticipant(participant, zone);
-    } catch (SMPDNSResolutionException ex) {
+    } catch (RuntimeException ex) {
       throw new AdapterException("Cannot derive the SML DNS name: " + ex.getMessage(), false);
     }
   }
