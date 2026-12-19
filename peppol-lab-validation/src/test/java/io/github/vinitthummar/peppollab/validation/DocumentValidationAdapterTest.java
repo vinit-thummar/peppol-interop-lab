@@ -27,6 +27,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 class DocumentValidationAdapterTest {
+  private static final String GLN_RULE = "PEPPOL-COMMON-R040";
   private static final String BIS = "peppol-bis-billing-3";
   private static final String BIS_RELEASE = "2026.5";
   private static final String SG = "peppol-pint-sg-billing";
@@ -66,8 +67,8 @@ class DocumentValidationAdapterTest {
     assertThat(evidence)
         .containsEntry("verdict", "SUCCESS")
         .containsEntry("rulesetId", "eu.peppol.bis3:invoice:2026.5")
-        .containsEntry("ruleArtifact", "com.helger.phive.rules:phive-rules-peppol:4.4.2")
-        .containsEntry("specificationVersion", "3.0.21");
+        .containsEntry("ruleArtifact", "com.helger.phive.rules:phive-rules-peppol:4.7.3")
+        .containsEntry("specificationVersion", "3.0.22");
     assertThat(String.valueOf(evidence.get("artefacts")))
         .contains("UBL-Invoice-2.1.xsd", "CEN-EN16931-UBL.xslt", "PEPPOL-EN16931-UBL.xslt");
   }
@@ -85,6 +86,24 @@ class DocumentValidationAdapterTest {
     assertThat(String.valueOf(result.evidence().getFirst().attributes().get("violations")))
         .contains("ruleId=BR-CO-15", "location=/:Invoice[1]", "CEN-EN16931-UBL.xslt");
     assertNoDocumentContent(result);
+  }
+
+  @Test
+  void theSameInvoiceIsJudgedByTheReleaseThatWasSelected() throws Exception {
+    String document = "bundled:bis-billing-invoice-gln-12-digits.xml";
+
+    AdapterResult current = validate(BIS, BIS_RELEASE, document);
+    AdapterResult next = validate(BIS, "2026.11", document);
+
+    assertThat(current.outcome()).isEqualTo("SUCCESS");
+    assertThat(current.outputs()).containsEntry("rulesetId", "eu.peppol.bis3:invoice:2026.5");
+    assertThat(next.outcome()).isEqualTo("INVALID");
+    assertThat(next.outputs()).containsEntry("rulesetId", "eu.peppol.bis3:invoice:2026.11");
+    assertThat(next.body()).contains("errors=1", GLN_RULE + " at ");
+    assertThat(next.evidence().getFirst().attributes())
+        .containsEntry("specificationVersion", "3.1.0")
+        .containsEntry("effectiveFrom", "2027-02-22");
+    assertNoDocumentContent(next);
   }
 
   @Test
@@ -174,14 +193,17 @@ class DocumentValidationAdapterTest {
     List<DoctorCheck> checks = adapter.doctor(TARGET, context());
     assertThat(checks).hasSize(BillingProfiles.all().size()).allMatch(DoctorCheck::successful);
     assertThat(checks).extracting(DoctorCheck::message)
-        .anyMatch(m -> m.contains("BIS Billing 3.0.21"))
+        .anyMatch(m -> m.contains("BIS Billing 3.0.22"))
+        .anyMatch(m -> m.contains("BIS Billing 3.1.0"))
         .anyMatch(m -> m.contains("Peppol PINT Singapore Invoice (UBL) 1.4.1"));
   }
 
   @Test
   void profilesAreSelectedExplicitlyAndJurisdictionsMayHaveSeveral() {
     assertThat(BillingProfiles.all()).extracting(BillingProfile::key)
-        .containsExactly("peppol-bis-billing-3@2026.5", "peppol-pint-sg-billing@1.4.1");
+        .containsExactly(
+            "peppol-bis-billing-3@2026.5", "peppol-bis-billing-3@2026.11",
+            "peppol-pint-sg-billing@1.4.1");
     assertThat(BillingProfiles.forJurisdiction("sg")).extracting(BillingProfile::id)
         .containsExactly("peppol-pint-sg-billing");
     assertThat(BillingProfiles.forJurisdiction("BE")).isEmpty();
@@ -207,7 +229,7 @@ class DocumentValidationAdapterTest {
         .containsExactly(
             "bad-profile: step 'validate': Unknown billing profile 'peppol-bis-billing-3' "
                 + "release '1999.1'. Registered: [peppol-bis-billing-3@2026.5, "
-                + "peppol-pint-sg-billing@1.4.1]",
+                + "peppol-bis-billing-3@2026.11, peppol-pint-sg-billing@1.4.1]",
             "bad-profile: step 'ok' must declare 'document'");
   }
 

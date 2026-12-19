@@ -27,22 +27,11 @@ public final class BillingProfiles {
 
   private static final Properties VERSIONS = loadVersions();
   private static final Map<String, BillingProfile> PROFILES = register(List.of(
-      new BillingProfile(
-          "peppol-bis-billing-3",
-          "2026.5",
-          "Peppol BIS Billing 3.0",
-          "3.0.21",
-          "https://docs.peppol.eu/poacc/billing/3.0/",
-          List.of(),
-          "urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0",
-          CENBII_PROCID_UBL,
-          "urn:fdc:peppol.eu:2017:poacc:billing:01:1.0",
-          BUSDOX_DOCID_QNS,
-          Map.of("Invoice", new DocumentKind(
-              UBL_INVOICE_NAMESPACE, "Invoice", "eu.peppol.bis3:invoice:2026.5")),
-          ruleArtifact("phive-rules-peppol"),
-          LocalDate.of(2026, 8, 17),
-          DeliveryProof.LOCAL_ROUTE),
+      // Both releases keep the BIS 3 customization and process identifiers; only the rules differ.
+      // 2026.5 is in force from 2026-08-17 and, as pinned, includes the BIS Billing 3.0.22 hotfix
+      // that is mandatory from 2026-12-14. 2026.11 (BIS Billing 3.1.0) is mandatory from 2027-02-22.
+      bisBilling("2026.5", "3.0.22", LocalDate.of(2026, 8, 17)),
+      bisBilling("2026.11", "3.1.0", LocalDate.of(2027, 2, 22)),
       new BillingProfile(
           "peppol-pint-sg-billing",
           "1.4.1",
@@ -65,7 +54,7 @@ public final class BillingProfiles {
   /** Returns every registered profile release in a stable order. */
   public static List<BillingProfile> all() {
     return PROFILES.values().stream()
-        .sorted(Comparator.comparing(BillingProfile::id).thenComparing(BillingProfile::release))
+        .sorted(Comparator.comparing(BillingProfile::id).thenComparing(BillingProfile::effectiveFrom))
         .toList();
   }
 
@@ -101,6 +90,26 @@ public final class BillingProfiles {
   /** Version of a pinned library recorded in evidence, e.g. {@code phive-rules}. */
   public static String libraryVersion(String name) {
     return VERSIONS.getProperty(name + ".version", "unknown");
+  }
+
+  private static BillingProfile bisBilling(
+      String release, String specificationVersion, LocalDate effectiveFrom) {
+    return new BillingProfile(
+        "peppol-bis-billing-3",
+        release,
+        "Peppol BIS Billing 3",
+        specificationVersion,
+        "https://docs.peppol.eu/poacc/billing/3.0/",
+        List.of(),
+        "urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0",
+        CENBII_PROCID_UBL,
+        "urn:fdc:peppol.eu:2017:poacc:billing:01:1.0",
+        BUSDOX_DOCID_QNS,
+        Map.of("Invoice", new DocumentKind(
+            UBL_INVOICE_NAMESPACE, "Invoice", "eu.peppol.bis3:invoice:" + release)),
+        ruleArtifact("phive-rules-peppol"),
+        effectiveFrom,
+        DeliveryProof.LOCAL_ROUTE);
   }
 
   private static String ruleArtifact(String artifactId) {

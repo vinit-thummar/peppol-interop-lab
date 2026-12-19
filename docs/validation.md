@@ -9,25 +9,37 @@ This is exactly what the bundled scenarios test. Anything not listed here is unt
 
 | Profile key | Release | Specification | Rule set (VESID) | Document | Customization ID | Process ID | Countries | Test mode |
 |---|---|---|---|---|---|---|---|---|
-| `peppol-bis-billing-3` | `2026.5` | Peppol BIS Billing 3.0.21, in force from 2026-08-17 | `eu.peppol.bis3:invoice:2026.5` | UBL 2.1 Invoice | `urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0` | `urn:fdc:peppol.eu:2017:poacc:billing:01:1.0` | Any. National rules apply as the official Schematron decides. | **Local route**: validation, DNS, SMP capability, AS4 delivery, and receiver correlation |
+| `peppol-bis-billing-3` | `2026.5` | Peppol BIS Billing 3.0.21 with the 3.0.22 hotfix. The release is in force from 2026-08-17 and the hotfix is mandatory from 2026-12-14. | `eu.peppol.bis3:invoice:2026.5` | UBL 2.1 Invoice | `urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0` | `urn:fdc:peppol.eu:2017:poacc:billing:01:1.0` | Any. National rules apply as the official Schematron decides. | **Local route**: validation, DNS, SMP capability, AS4 delivery, and receiver correlation |
+| `peppol-bis-billing-3` | `2026.11` | Peppol BIS Billing 3.1.0, mandatory from 2027-02-22 | `eu.peppol.bis3:invoice:2026.11` | UBL 2.1 Invoice | Same as 2026.5 | Same as 2026.5 | Any | **Local route** |
 | `peppol-pint-sg-billing` | `1.4.1` | Peppol PINT Singapore 1.4.1, in force from 2026-05-25 | `org.peppol.pint.sg:invoice:1.4.1` | UBL 2.1 Invoice | `urn:peppol:pint:billing-1@sg-1` | `urn:peppol:bis:billing` | SG | **Validation only** |
 
 | Library | Pinned version | Notes |
 |---|---|---|
-| `com.helger.phive.rules:phive-rules-peppol` / `phive-rules-peppol-pint` | 4.4.2 | Carries the published OpenPeppol XSD and Schematron artefacts |
-| `com.helger.phive:phive-*` | 12.1.0 | Validation engine |
-| `com.helger.peppol:peppol-sbdh`, `peppol-smp-client` | 12.6.0 | SBDH build and read, SML NAPTR naming |
-| `com.helger.phase4` | 4.5.4 | AS4 sender and the loopback receiver |
+| `com.helger.phive.rules:phive-rules-peppol` / `phive-rules-peppol-pint` | 4.7.3 | Carries the published OpenPeppol XSD and Schematron artefacts |
+| `com.helger.phive:phive-*` | 12.3.2 | Validation engine |
+| `com.helger.peppol:peppol-sbdh`, `peppol-smp-client` | 13.3.0 | SBDH build and read, SML NAPTR naming |
+| `com.helger.phase4` | 4.9.3 | AS4 sender and the loopback receiver |
+| `com.helger.commons:ph-commons-bom` | 12.9.0 | One ph-commons line for every module |
 
 Credit notes, other BIS documents, other PINT jurisdictions, and later rule releases are not
 registered. Selecting one fails before anything runs (see [Errors](#errors)).
 
 ### Why these versions
 
-phive-rules 4.7.x fails at runtime on the phase4 4.5.4 classpath. Its newer BIS release, 2026.11, is
-not mandatory until 2027-02-22. The 4.4.2 line is the newest one that runs with phase4 4.5.4. It
-contains the BIS 2026.5 rules in force today and PINT SG 1.4.1. The versions are pinned in the root
-`pom.xml` and copied into evidence, so a dependency update is a visible change.
+These are the exact peppol-commons, PHIVE and phive-rules versions that phase4 4.9.3 is built
+against, so the AS4 stack and the validator share one tested set of Helger libraries. Change them
+together. Mixing lines fails at runtime with `NoSuchMethodError`. The ph-commons BOM keeps the
+validation module, which does not depend on phase4, on the same line.
+
+Each release is registered separately and selected explicitly. 2026.5 is the release in force
+today, and 2026.11 becomes mandatory on 2027-02-22. Both stay registered so that an implementation
+can check readiness for the next release without losing the current one. The
+`invoice-bis-billing-release-difference` scenario validates one invoice under both releases. A
+12-digit GLN passes 2026.5 and fails 2026.11 on `PEPPOL-COMMON-R040`, because 2026.11 requires
+exactly 13 digits.
+
+The pinned 2026.5 rules include the BIS Billing 3.0.22 hotfix, mandatory from 2026-12-14. Earlier
+lab builds pinned phive-rules 4.4.2, which predates that hotfix.
 
 ## Selecting a profile
 
@@ -112,7 +124,7 @@ mode. Validation failures list stable rule IDs with an XPath or line/column loca
 ```text
 PASSED   invoice-bis-billing-rule-violation
          contract=PASSED observed=STOPPED stopped-at=validate-invoice stage=validation outcome=INVALID
-         profile=peppol-bis-billing-3@2026.5 ruleset=eu.peppol.bis3:invoice:2026.5 rules=com.helger.phive.rules:phive-rules-peppol:4.4.2 delivery-proof=LOCAL_ROUTE verdict=INVALID errors=1 warnings=0
+         profile=peppol-bis-billing-3@2026.5 ruleset=eu.peppol.bis3:invoice:2026.5 rules=com.helger.phive.rules:phive-rules-peppol:4.7.3 delivery-proof=LOCAL_ROUTE verdict=INVALID errors=1 warnings=0
          rule BR-CO-15 [ERROR] at /:Invoice[1]
          observations: as4Receipt=NOT_RUN businessAcceptance=NOT_RUN
 ```
