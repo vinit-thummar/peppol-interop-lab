@@ -51,6 +51,7 @@ import org.apache.hc.core5.util.Timeout;
 
 /** Sends signed and encrypted Peppol-profiled AS4 messages and strictly verifies their receipts. */
 public final class DirectAs4Adapter implements TargetAdapter {
+  public static final String DESCRIBE_ACTION = "as4.receiver.describe";
   private static final String PROCESS_SCHEME = "cenbii-procid-ubl";
   private static final String PARTICIPANT_SCHEME = "iso6523-actorid-upis";
   private final HttpClient client = HttpClient.newHttpClient();
@@ -105,6 +106,7 @@ public final class DirectAs4Adapter implements TargetAdapter {
   @Override
   public AdapterResult execute(TargetConfig target, AdapterRequest request, AdapterContext context)
       throws AdapterException {
+    if (DESCRIBE_ACTION.equals(request.action())) return describeReceiver(target, context);
     if (!"as4.send".equals(request.action())) {
       return AdapterResult.skipped("Unsupported AS4 action: " + request.action());
     }
@@ -361,6 +363,40 @@ public final class DirectAs4Adapter implements TargetAdapter {
             "phase4Result", sendResult.getID(),
             "ebmsErrors", ebmsErrors,
             "receiptReferencesVerified", false))));
+  }
+
+  /**
+   * Describes the receiving Access Point of this target, meaning its AS4 endpoint and public
+   * certificate, so a scenario can publish them in an SMP and then discover them through it. Only
+   * public values are returned.
+   */
+  private static AdapterResult describeReceiver(TargetConfig target, AdapterContext context)
+      throws AdapterException {
+    String endpointPath = target.options().get("endpointPath");
+    URI endpoint = endpointPath == null ? target.baseUrl() : AdapterSupport.resolve(target, endpointPath);
+    String reference = setting(target, context, "receiverCertificate", "fixture:pki-receiver-cert");
+    try {
+      X509Certificate receiver = certificate(path(reference));
+      byte[] encoded = receiver.getEncoded();
+      String fingerprint = sha256(encoded);
+      return new AdapterResult(
+          "SUCCESS",
+          null,
+          "Receiving AP " + endpoint + " certificate sha256=" + fingerprint,
+          Map.of(),
+          Duration.ZERO,
+          List.of(new Evidence("as4.receiver", Instant.now(), Map.of(
+              "endpointUrl", endpoint.toString(),
+              "receiverCertificateSha256", fingerprint,
+              "receiverCertificateSubject", receiver.getSubjectX500Principal().getName()))),
+          Map.of(
+              "endpointUrl", endpoint.toString(),
+              "transportProfile", "peppol-transport-as4-v2_0",
+              "receiverCertificateBase64", Base64.getEncoder().encodeToString(encoded),
+              "receiverCertificateSha256", fingerprint));
+    } catch (IOException | GeneralSecurityException ex) {
+      throw new AdapterException("Cannot read the receiver certificate: " + diagnostic(ex), ex, true);
+    }
   }
 
   private static X509Certificate certificate(byte[] encoded)

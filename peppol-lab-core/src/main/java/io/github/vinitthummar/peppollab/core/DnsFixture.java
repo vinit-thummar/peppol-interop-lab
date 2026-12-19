@@ -12,7 +12,10 @@ import java.net.Socket;
 import java.net.SocketException;
 import java.net.URI;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import org.xbill.DNS.ARecord;
@@ -22,13 +25,20 @@ import org.xbill.DNS.Header;
 import org.xbill.DNS.Message;
 import org.xbill.DNS.NAPTRRecord;
 import org.xbill.DNS.Name;
+import org.xbill.DNS.Opcode;
 import org.xbill.DNS.Rcode;
 import org.xbill.DNS.Record;
 import org.xbill.DNS.SOARecord;
 import org.xbill.DNS.Section;
 import org.xbill.DNS.Type;
 
-/** Loopback-only authoritative DNS fixture with deterministic failure modes. */
+/**
+ * Loopback-only authoritative DNS fixture with deterministic failure modes.
+ *
+ * <p>By default every name in {@code sml.test} resolves to the embedded SMP. A scenario can publish
+ * a participant's U-NAPTR record pointing at another SMP with a standard DNS UPDATE (RFC 2136),
+ * the way an SML publishes registrations. Published records live only for this run.
+ */
 public final class DnsFixture implements AutoCloseable {
   private static final InetAddress LOOPBACK = ipv4Loopback();
   private static final Name ZONE = absolute("sml.test");
@@ -39,6 +49,7 @@ public final class DnsFixture implements AutoCloseable {
   private final ServerSocket tcpSocket;
   private final ExecutorService executor;
   private final URI smpEndpoint;
+  private final Map<Name, NAPTRRecord> published = new ConcurrentHashMap<>();
   private volatile boolean closed;
 
   private DnsFixture(
@@ -138,6 +149,7 @@ public final class DnsFixture implements AutoCloseable {
     Message query = new Message(wireQuery);
     Record question = query.getQuestion();
     if (question == null) return errorResponse(query, Rcode.FORMERR).toWire();
+    if (query.getHeader().getOpcode() == Opcode.UPDATE) return update(query).toWire();
 
     String queriedName = question.getName().toString().toLowerCase(Locale.ROOT);
     if (queriedName.startsWith("timeout.")) return null;
@@ -146,6 +158,15 @@ public final class DnsFixture implements AutoCloseable {
     if (queriedName.startsWith("nxdomain.") || !queriedName.endsWith(".sml.test.")) {
       Message response = errorResponse(query, Rcode.NXDOMAIN);
       response.addRecord(soa(), Section.AUTHORITY);
+      return response.toWire();
+    }
+
+    NAPTRRecord registration = published.get(question.getName());
+    if (registration != null) {
+      Message response = baseResponse(query, Rcode.NOERROR);
+      if (question.getType() == Type.NAPTR || question.getType() == Type.ANY) {
+        response.addRecord(registration, Section.ANSWER);
+      }
       return response.toWire();
     }
 
@@ -168,6 +189,41 @@ public final class DnsFixture implements AutoCloseable {
           Section.ANSWER);
     }
     return response.toWire();
+  }
+
+  /**
+   * Applies an RFC 2136 update to the {@code sml.test} zone. It accepts only adding a NAPTR record
+   * or deleting all records of a name, and rejects anything outside the zone.
+   */
+  private Message update(Message query) {
+    Record zone = query.getQuestion();
+    if (zone.getType() != Type.SOA || !zone.getName().equals(ZONE)) {
+      return updateResponse(query, Rcode.NOTAUTH);
+    }
+    List<Record> changes = query.getSection(Section.UPDATE);
+    for (Record change : changes) {
+      if (!change.getName().subdomain(ZONE) || change.getName().equals(ZONE)) {
+        return updateResponse(query, Rcode.NOTZONE);
+      }
+      boolean add = change.getDClass() == DClass.IN && change instanceof NAPTRRecord;
+      boolean deleteName = change.getDClass() == DClass.ANY && change.getType() == Type.ANY;
+      if (!add && !deleteName) return updateResponse(query, Rcode.REFUSED);
+    }
+    for (Record change : changes) {
+      if (change instanceof NAPTRRecord naptr && change.getDClass() == DClass.IN) {
+        published.put(change.getName(), naptr);
+      } else {
+        published.remove(change.getName());
+      }
+    }
+    return updateResponse(query, Rcode.NOERROR);
+  }
+
+  private static Message updateResponse(Message query, int rcode) {
+    Message response = baseResponse(query, rcode);
+    response.getHeader().setOpcode(Opcode.UPDATE);
+    response.getHeader().unsetFlag(Flags.AA);
+    return response;
   }
 
   private static Message errorResponse(Message query, int rcode) {

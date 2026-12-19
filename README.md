@@ -220,7 +220,7 @@ overwrite existing service groups or service metadata.
 ### One-command phoss SMP laboratory
 
 The repository includes a disposable phoss SMP 8.4.3 XML environment that runs both publisher
-lifecycle scenarios and preserves their evidence locally:
+lifecycle scenarios and the invoice route through a real SMP, and keeps their evidence locally:
 
 ```bash
 ./examples/phoss-smp/run-local.sh
@@ -232,6 +232,23 @@ Docker network, and then removes the containers, private key, XML data volume, a
 file. The management UI is bound only to
 `http://127.0.0.1:8080`; set `PHOSS_SMP_PORT` to use a different host port. Reports remain under
 `examples/phoss-smp/reports/`.
+
+The invoice route in this environment (`examples/phoss-smp/invoice-route.yaml`) puts a real SMP in
+the path:
+
+```text
+validate invoice -> describe the receiving AP -> provision the capability in phoss SMP
+  -> publish the receiver's NAPTR record (DNS UPDATE, as an SML does) -> discover phoss through DNS
+  -> read and verify phoss's signed service metadata -> AS4 to the endpoint and certificate phoss returned
+```
+
+The lab's DNS server and receiving AS4 Access Point run as loopback fixtures inside the lab
+container. Only the SMP is a separate product, which is the point of this step. The capability
+check sets `requireSmpSignature: true`, so unsigned or tampered metadata stops the route
+(`SMP_SIGNATURE_MISSING` or `SMP_SIGNATURE_INVALID`). A second scenario,
+`invoice-untrusted-signer.yaml`, pins a signer fingerprint phoss does not have and must stop at the
+SMP with `SMP_SIGNATURE_UNTRUSTED`, with no AS4 send. The phoss records and the published NAPTR
+record are removed after each scenario.
 
 This disposable environment uses phoss SMP's documented initial administrator account solely on
 the isolated local network. It must never be exposed or reused as a production deployment. The

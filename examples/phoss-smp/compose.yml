@@ -68,13 +68,14 @@ services:
       dockerfile: Dockerfile
     command:
       - run
-      - --no-fixtures
       - --config
       - /work/config/peppol-lab.yml
       - --output
       - /work/reports
       - /work/scenarios/service-group-lifecycle.yaml
       - /work/scenarios/service-metadata-lifecycle.yaml
+      - /work/scenarios/invoice-route.yaml
+      - /work/scenarios/invoice-untrusted-signer.yaml
     depends_on:
       phoss-smp:
         condition: service_healthy
@@ -86,6 +87,8 @@ services:
       - ./container/peppol-lab.yml:/work/config/peppol-lab.yml:ro
       - ./service-group-lifecycle.yaml:/work/scenarios/service-group-lifecycle.yaml:ro
       - ./service-metadata-lifecycle.yaml:/work/scenarios/service-metadata-lifecycle.yaml:ro
+      - ./invoice-route.yaml:/work/scenarios/invoice-route.yaml:ro
+      - ./invoice-untrusted-signer.yaml:/work/scenarios/invoice-untrusted-signer.yaml:ro
       - ./reports:/work/reports
     read_only: true
     tmpfs: [/tmp]

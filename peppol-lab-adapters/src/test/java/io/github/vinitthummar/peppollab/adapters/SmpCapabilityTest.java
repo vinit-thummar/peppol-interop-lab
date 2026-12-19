@@ -81,6 +81,80 @@ class SmpCapabilityTest {
     assertThat(result.body()).contains("metadata describes document");
   }
 
+  @Test
+  void signedMetadataIsVerifiedAndItsSignerCanBePinned() throws Exception {
+    String signed = sign(metadata(DOCUMENT, List.of(process(BILLING, "http://127.0.0.1:2/as4",
+        "peppol-transport-as4-v2_0", "2099-12-31T23:59:59Z"))).body());
+    String signer = PeppolBusinessEnvelope.sha256(pki.receiverCertificate().getEncoded());
+
+    Map<String, Object> pinned = new java.util.HashMap<>(required(BILLING));
+    pinned.put("requireSmpSignature", "true");
+    pinned.put("smpSignerCertificateSha256", signer);
+    AdapterResult verified = SmpCapability.check(body(signed), pinned);
+    assertThat(verified.outcome()).isEqualTo("SUCCESS");
+    assertThat(verified.outputs())
+        .containsEntry("smpSignature", "VALID")
+        .containsEntry("smpSignerCertificateSha256", signer);
+
+    pinned.put("smpSignerCertificateSha256", "00".repeat(32));
+    assertThat(SmpCapability.check(body(signed), pinned).outcome())
+        .isEqualTo("SMP_SIGNATURE_UNTRUSTED");
+
+    String tampered = signed.replace("http://127.0.0.1:2/as4", "http://127.0.0.1:3/as4");
+    AdapterResult rejected = SmpCapability.check(body(tampered), required(BILLING));
+    assertThat(rejected.outcome()).isEqualTo("SMP_SIGNATURE_INVALID");
+    assertThat(rejected.outputs()).doesNotContainKey("endpointUrl");
+  }
+
+  @Test
+  void unsignedMetadataIsReportedAndRejectedOnlyWhenASignatureIsRequired() {
+    AdapterResult unsigned = metadata(DOCUMENT, List.of(process(BILLING, "http://127.0.0.1:2/as4",
+        "peppol-transport-as4-v2_0", "2099-12-31T23:59:59Z")));
+    assertThat(SmpCapability.check(unsigned, required(BILLING)).outputs())
+        .containsEntry("smpSignature", "ABSENT");
+    Map<String, Object> strict = new java.util.HashMap<>(required(BILLING));
+    strict.put("requireSmpSignature", "true");
+    assertThat(SmpCapability.check(unsigned, strict).outcome()).isEqualTo("SMP_SIGNATURE_MISSING");
+  }
+
+  private static AdapterResult body(String xml) {
+    return new AdapterResult("SUCCESS", 200, xml, Map.of(), Duration.ZERO, List.of());
+  }
+
+  /** Signs like an SMP: enveloped RSA-SHA256 over the whole document, certificate in KeyInfo. */
+  private static String sign(String xml) throws Exception {
+    javax.xml.parsers.DocumentBuilderFactory factory =
+        javax.xml.parsers.DocumentBuilderFactory.newInstance();
+    factory.setNamespaceAware(true);
+    org.w3c.dom.Document document = factory.newDocumentBuilder()
+        .parse(new java.io.ByteArrayInputStream(xml.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+    java.security.KeyStore store = java.security.KeyStore.getInstance("PKCS12");
+    try (var in = java.nio.file.Files.newInputStream(pki.receiverKeyStorePath())) {
+      store.load(in, pki.password());
+    }
+    java.security.PrivateKey key = (java.security.PrivateKey) store.getKey("receiver", pki.password());
+    javax.xml.crypto.dsig.XMLSignatureFactory signatures =
+        javax.xml.crypto.dsig.XMLSignatureFactory.getInstance("DOM");
+    var reference = signatures.newReference("",
+        signatures.newDigestMethod(javax.xml.crypto.dsig.DigestMethod.SHA256, null),
+        List.of(signatures.newTransform(javax.xml.crypto.dsig.Transform.ENVELOPED,
+            (javax.xml.crypto.dsig.spec.TransformParameterSpec) null)), null, null);
+    var signedInfo = signatures.newSignedInfo(
+        signatures.newCanonicalizationMethod(javax.xml.crypto.dsig.CanonicalizationMethod.INCLUSIVE,
+            (javax.xml.crypto.dsig.spec.C14NMethodParameterSpec) null),
+        signatures.newSignatureMethod("http://www.w3.org/2001/04/xmldsig-more#rsa-sha256", null),
+        List.of(reference));
+    var keyInfoFactory = signatures.getKeyInfoFactory();
+    var keyInfo = keyInfoFactory.newKeyInfo(List.of(
+        keyInfoFactory.newX509Data(List.of(pki.receiverCertificate()))));
+    signatures.newXMLSignature(signedInfo, keyInfo).sign(
+        new javax.xml.crypto.dsig.dom.DOMSignContext(key, document.getDocumentElement()));
+    var out = new java.io.StringWriter();
+    javax.xml.transform.TransformerFactory.newInstance().newTransformer().transform(
+        new javax.xml.transform.dom.DOMSource(document), new javax.xml.transform.stream.StreamResult(out));
+    return out.toString();
+  }
+
   private static Map<String, Object> required(String process) {
     return Map.of(
         "documentScheme", "busdox-docid-qns",

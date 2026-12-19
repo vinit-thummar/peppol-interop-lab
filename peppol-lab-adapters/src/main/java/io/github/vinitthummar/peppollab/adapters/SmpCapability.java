@@ -58,6 +58,9 @@ final class SmpCapability {
       return missing(metadata, "service metadata could not be re-read: " + ex.getClass().getSimpleName(),
           documentScheme, documentValue, processScheme, processValue, transport, List.of());
     }
+    SmpSignature.Result signature = SmpSignature.verify(document);
+    AdapterResult rejected = signatureRejection(metadata, signature, parameters);
+    if (rejected != null) return rejected;
     Element information = first(document.getDocumentElement(), SMP, "ServiceInformation");
     if (information == null) {
       return missing(metadata, "metadata has no ServiceInformation (redirects are not followed)",
@@ -92,7 +95,7 @@ final class SmpCapability {
           advertised.add(scheme + "::" + value + " endpoint " + inactive);
           continue;
         }
-        return matched(metadata, participant, advertisedDocument, id, endpoint, transport);
+        return matched(metadata, participant, advertisedDocument, id, endpoint, transport, signature);
       }
     }
     return missing(metadata, "no active endpoint for the required process and transport profile",
@@ -105,7 +108,8 @@ final class SmpCapability {
       Element documentId,
       Element processId,
       Element endpoint,
-      String transport) {
+      String transport,
+      SmpSignature.Result signature) {
     Map<String, String> outputs = new LinkedHashMap<>();
     if (participant != null) {
       outputs.put("participantIdentifier", text(participant));
@@ -139,6 +143,10 @@ final class SmpCapability {
           "Matched endpoint certificate is not a valid X.509 certificate", metadata.headers(),
           metadata.duration(), metadata.evidence());
     }
+    outputs.put("smpSignature", signature.status().name());
+    if (signature.signerSha256() != null) {
+      outputs.put("smpSignerCertificateSha256", signature.signerSha256());
+    }
     outputs.put("capability", "VERIFIED");
     List<Evidence> evidence = new ArrayList<>(metadata.evidence());
     evidence.add(new Evidence("smp.capability", Instant.now(), Map.of(
@@ -147,10 +155,47 @@ final class SmpCapability {
         "processIdentifier", outputs.get("processIdentifierScheme") + "::" + outputs.get("processIdentifier"),
         "transportProfile", transport,
         "endpointUrl", outputs.get("endpointUrl"),
-        "receiverCertificateSha256", outputs.get("receiverCertificateSha256"))));
+        "receiverCertificateSha256", outputs.get("receiverCertificateSha256"),
+        "smpSignature", signature.status().name(),
+        "smpSignerCertificateSha256", String.valueOf(signature.signerSha256()))));
     return new AdapterResult(
         "SUCCESS", metadata.statusCode(), metadata.body(), metadata.headers(), metadata.duration(),
         evidence, outputs);
+  }
+
+  /**
+   * An invalid signature is always rejected. A missing signature is rejected only when the scenario
+   * sets {@code requireSmpSignature}. A pinned {@code smpSignerCertificateSha256} must match the
+   * signer.
+   */
+  private static AdapterResult signatureRejection(
+      AdapterResult metadata, SmpSignature.Result signature, Map<String, Object> parameters) {
+    boolean required = Boolean.parseBoolean(
+        AdapterSupport.parameter(parameters, "requireSmpSignature", "false"));
+    String pinned = AdapterSupport.parameter(parameters, "smpSignerCertificateSha256", null);
+    String outcome = null;
+    String reason = null;
+    if (signature.status() == SmpSignature.Status.INVALID) {
+      outcome = "SMP_SIGNATURE_INVALID";
+      reason = signature.reason();
+    } else if (signature.status() == SmpSignature.Status.ABSENT && (required || pinned != null)) {
+      outcome = "SMP_SIGNATURE_MISSING";
+      reason = "service metadata is not signed";
+    } else if (pinned != null && !pinned.equalsIgnoreCase(signature.signerSha256())) {
+      outcome = "SMP_SIGNATURE_UNTRUSTED";
+      reason = "signer certificate sha256 " + signature.signerSha256() + " is not the pinned " + pinned;
+    }
+    if (outcome == null) return null;
+    Map<String, Object> attributes = new LinkedHashMap<>();
+    attributes.put("verdict", outcome);
+    attributes.put("reason", reason);
+    if (signature.signerSha256() != null) attributes.put("signerCertificateSha256", signature.signerSha256());
+    if (signature.signerSubject() != null) attributes.put("signerSubject", signature.signerSubject());
+    List<Evidence> evidence = new ArrayList<>(metadata.evidence());
+    evidence.add(new Evidence("smp.signature", Instant.now(), attributes));
+    return new AdapterResult(
+        outcome, metadata.statusCode(), outcome + ": " + reason, metadata.headers(),
+        metadata.duration(), evidence, Map.of("capability", outcome));
   }
 
   private static AdapterResult missing(

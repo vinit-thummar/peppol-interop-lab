@@ -45,6 +45,12 @@ and delivery never started. The receiver fixture reads the SBDH back, so the sen
 identifiers and a canonical digest of the business document. The AS4 receipt and business
 acceptance remain separate observations. See [validation.md](validation.md).
 
+To put a real SMP in that route, a scenario can publish the receiving AP into the SMP, then
+publish the participant's NAPTR record into the lab DNS server with an RFC 2136 UPDATE, as an SML
+would. Discovery then leads to the real SMP. Its signed metadata is verified before the endpoint and
+certificate are used. Publishing is confined to loopback lab DNS servers and is undone during
+cleanup.
+
 Adapters receive secrets by reference. They must not put authorization values, private keys, or full
 business payloads in evidence. Built-in fixtures listen on `127.0.0.1` with operating-system-assigned
 ports and exist only for the duration of a run. Generated PKCS#12 stores stay in an owner-only

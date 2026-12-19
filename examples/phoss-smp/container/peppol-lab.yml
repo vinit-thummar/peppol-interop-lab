@@ -6,3 +6,20 @@ targets:
       publisherApi: "true"
       username: env:PHOSS_SMP_USERNAME
       password: file:/run/secrets/phoss_smp_password
+  # Reads service metadata over the standard SMP API. The discovered base URL is passed per step,
+  # so this target never decides where discovery leads.
+  smp-reader:
+    adapter: standard-smp
+    baseUrl: http://phoss-smp:8080
+  document-validator:
+    adapter: document-validation
+    baseUrl: embedded:phive
+  # The DNS server and receiving AS4 Access Point run as loopback fixtures inside the lab container.
+  dns-fixture:
+    adapter: dns
+    baseUrl: fixture:dns
+  as4-fixture:
+    adapter: direct-as4
+    baseUrl: fixture:as4
+    options:
+      fixtureEvidencePath: /_lab/messages/{messageId}
