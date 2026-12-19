@@ -98,6 +98,12 @@ validate (pinned rules) ─> DNS U-NAPTR for the receiver participant ─> SMP c
   validated document identifier and offers the process over `peppol-transport-as4-v2_0` inside its
   activation window. It then exports that endpoint and its certificate. If not, the outcome is
   `CAPABILITY_MISSING`. A receiver that does not publish the document at all answers with HTTP 404.
+- **SMP signature.** The capability check verifies the enveloped XML signature of
+  `SignedServiceMetadata` and reports `smpSignature` (`VALID`, `ABSENT`) and the signer's
+  certificate fingerprint. An invalid signature always stops the route (`SMP_SIGNATURE_INVALID`).
+  `requireSmpSignature: true` also rejects unsigned metadata (`SMP_SIGNATURE_MISSING`).
+  `smpSignerCertificateSha256` pins the trusted signer (`SMP_SIGNATURE_UNTRUSTED`). The built-in
+  fixture SMP does not sign, so its scenarios leave the requirement off. The phoss SMP route sets it.
 - **AS4.** `as4.send` with `businessDocumentBase64` first refuses to send if the bytes differ from
   `expectedDocumentSha256`. It then wraps them in a Peppol SBDH built with `peppol-sbdh`, and sends
   them signed and encrypted to the discovered endpoint, encrypting for the discovered certificate.
@@ -108,6 +114,19 @@ validate (pinned rules) ─> DNS U-NAPTR for the receiver participant ─> SMP c
 Scenarios tagged `route-proof` stop at the first step whose outcome is not `SUCCESS`. Later hops are
 recorded as `NOT_RUN` and are never executed. That is how the negative scenarios prove an invalid
 invoice never reached DNS or AS4.
+
+### Routing through a real SMP
+
+Two actions let a scenario put a real SMP in the route without touching any Peppol network:
+
+- `as4.receiver.describe` (direct-as4) returns the receiving AP's endpoint, transport profile, and
+  public certificate, ready to publish.
+- `dns.naptr.publish` (dns) adds the participant's U-NAPTR record pointing at a chosen SMP, using an
+  RFC 2136 DNS UPDATE as an SML would. It only updates loopback lab DNS servers, never writes to any
+  Peppol SML zone (production or test), and removes the record during cleanup.
+
+`examples/phoss-smp/invoice-route.yaml` combines them with phoss SMP provisioning. See the README's
+phoss SMP section.
 
 ### Receipt vs. business acceptance
 
