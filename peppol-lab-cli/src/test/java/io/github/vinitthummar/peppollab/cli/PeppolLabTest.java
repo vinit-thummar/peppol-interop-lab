@@ -121,7 +121,7 @@ class PeppolLabTest {
             "businessAcceptance=NOT_OBSERVED",
             "contract=PASSED observed=STOPPED stopped-at=validate-invoice stage=validation outcome=INVALID",
             "profile=peppol-bis-billing-3@2026.5 ruleset=eu.peppol.bis3:invoice:2026.5 "
-                + "rules=com.helger.phive.rules:phive-rules-peppol:4.4.2",
+                + "rules=com.helger.phive.rules:phive-rules-peppol:4.7.3",
             "rule BR-CO-15 [ERROR] at ",
             "deliver-invoice  [NOT_RUN]  stage=as4",
             "observations: as4Receipt=NOT_RUN businessAcceptance=NOT_RUN",
