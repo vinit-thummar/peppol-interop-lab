@@ -276,6 +276,8 @@ validate invoice -> describe phoss AP (its /as4 endpoint and certificate) -> pro
   -> confirm through phoss AP's inbound status API and its forwarded file that phoss AP received the
      same SBDH, sender, receiver, document type, process, and business document
   -> confirm the Message Level Status (MLS) phoss AP created in answer to that message
+  -> receive that MLS over AS4: phoss AP finds the lab's MLS inbox through DNS and phoss SMP,
+     exactly as it would find a real C2, and the lab verifies what it answers
 ```
 
 phoss AP only accepts messages signed by an OpenPeppol TEST Access Point certificate, so this
@@ -301,12 +303,28 @@ filesystem forwarding and gets outbound network access only to check the certifi
 status with the Peppol TEST CA.
 
 The lab asks for a Message Level Status (MLS) on every message (`MLS_TYPE=ALWAYS_SEND` in the
-SBDH). The last step, `phoss.mls.observe`, reads the MLS code phoss AP recorded for the message and
-the copy of the MLS it wrote (`forwarding.mls-copy.*`). It checks that the copy is a Peppol MLS
-(`urn:peppol:edec:mls:1.0`) answering the lab's SBDH instance identifier with the same code. With
-filesystem forwarding phoss AP cannot confirm delivery to the buyer, so the expected code is `AB`.
-phoss AP's Peppol DNS lookups point at `127.0.0.1`, so the MLS can never reach a real SMP or Access
-Point: the report shows `mls=AB mlsTransmission=failed`, which is the intended result. Nothing is published on a host
+SBDH). With filesystem forwarding phoss AP cannot confirm delivery to the buyer, so the expected
+code is `AB`. The lab checks the MLS twice:
+
+- `phoss.mls.observe` reads the code phoss AP recorded and the copy of the MLS it wrote
+  (`forwarding.mls-copy.*`), and checks that it is a Peppol MLS (`urn:peppol:edec:mls:1.0`)
+  answering the lab's SBDH instance identifier with the same code.
+- `as4.inbox.await-mls` receives the MLS itself. The MLS goes back to the sender's Access Point,
+  which is the lab, so before sending the invoice the lab opens an AS4 inbox with the same test
+  identity, registers it in phoss SMP for participant `0242:<seat number>` and the MLS document
+  type, and publishes its NAPTR record. phoss AP then discovers the inbox through DNS and phoss SMP,
+  verifies phoss SMP's signature, and sends the MLS over AS4. The inbox verifies the signature and
+  checks the AS4 action and service, the SBDH document type, and that the MLS answers the invoice.
+  The report shows `mls=AB mlsObservedBy=receive-mls mlsTransmission=received`.
+
+phoss AP in test mode looks participants up in the Peppol TEST SML zone
+(`participant.sml.test.tech.peppol.org`) and cannot be told to use another zone. Inside this
+environment the lab's DNS fixture therefore mirrors that zone, and phoss AP's Peppol DNS lookups go
+only to the lab container (`peppol.dns.servers`, a fixed address on the internal laboratory network).
+The mirror answers only names the lab published in this run and NXDOMAIN for everything else, so
+the MLS can never be routed to a real Access Point. Publishing into the mirror needs the target
+option `mirrorPeppolTestZone: "true"`; the production zone is never allowed. phoss AP verifies the
+SMP signature against the public certificate of the lab's own phoss SMP key, generated per run. Nothing is published on a host
 port. Reports go to `examples/phoss-ap-route/reports/`. If the run fails, phoss AP's log is saved
 there as well; it can contain identifiers, so do not share it publicly.
 

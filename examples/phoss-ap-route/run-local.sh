@@ -181,7 +181,10 @@ openssl rand -hex 24 | tr -d '\n' > "$state_dir/phoss-ap-token"
     'mls.sending.enabled=true' \
     'mls.sending.trigger=auto' \
     'mls.sending.retry-max-duration=1m' \
-    'peppol.dns.servers=127.0.0.1' \
+    'peppol.dns.servers=10.253.53.10' \
+    'smpclient.truststore.type=PKCS12' \
+    'smpclient.truststore.path=/var/phoss-ap/smp-trust/lab-smp-trust.p12' \
+    'smpclient.truststore.password=peppol-lab' \
     'archival.scheduler.enabled=false' \
     'org.apache.wss4j.crypto.merlin.keystore.type=pkcs12' \
     'org.apache.wss4j.crypto.merlin.keystore.file=/run/secrets/peppol_ap_keystore' \

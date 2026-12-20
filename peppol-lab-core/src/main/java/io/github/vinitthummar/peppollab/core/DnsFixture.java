@@ -38,10 +38,21 @@ import org.xbill.DNS.Type;
  * <p>By default every name in {@code sml.test} resolves to the embedded SMP. A scenario can publish
  * a participant's U-NAPTR record pointing at another SMP with a standard DNS UPDATE (RFC 2136),
  * the way an SML publishes registrations. Published records live only for this run.
+ *
+ * <p>The fixture can also mirror the Peppol TEST SML zone ({@value #PEPPOL_TEST_ZONE_NAME}) for a
+ * real Access Point inside an isolated laboratory network that cannot be told to use another zone.
+ * In that zone it answers only names the lab itself published and NXDOMAIN for everything else, so
+ * it never stands in for a real registration. The production zone is never served. Updates are
+ * accepted on the loopback listener only; an extra network listener (see {@link #listen}) is
+ * read-only.
  */
 public final class DnsFixture implements AutoCloseable {
   private static final InetAddress LOOPBACK = ipv4Loopback();
   private static final Name ZONE = absolute("sml.test");
+  /** The Peppol TEST SML zone that phoss AP and other Peppol Access Points query in test mode. */
+  public static final String PEPPOL_TEST_ZONE_NAME = "participant.sml.test.tech.peppol.org";
+  private static final Name PEPPOL_TEST_ZONE = absolute(PEPPOL_TEST_ZONE_NAME);
+  private static final Name PEPPOL_TEST_NAME_SERVER = absolute("ns.lab." + PEPPOL_TEST_ZONE_NAME);
   private static final Name NAME_SERVER = absolute("ns.sml.test");
   private static final Name HOSTMASTER = absolute("hostmaster.sml.test");
 
@@ -50,6 +61,7 @@ public final class DnsFixture implements AutoCloseable {
   private final ExecutorService executor;
   private final URI smpEndpoint;
   private final Map<Name, NAPTRRecord> published = new ConcurrentHashMap<>();
+  private final List<AutoCloseable> networkSockets = new java.util.concurrent.CopyOnWriteArrayList<>();
   private volatile boolean closed;
 
   private DnsFixture(
@@ -68,8 +80,8 @@ public final class DnsFixture implements AutoCloseable {
       udp.bind(new InetSocketAddress(LOOPBACK, 0));
       tcp.bind(new InetSocketAddress(LOOPBACK, udp.getLocalPort()));
       DnsFixture fixture = new DnsFixture(udp, tcp, executor, smpEndpoint);
-      executor.execute(fixture::serveUdp);
-      executor.execute(fixture::serveTcp);
+      executor.execute(() -> fixture.serveUdp(udp, true));
+      executor.execute(() -> fixture.serveTcp(tcp, true));
       return fixture;
     } catch (IOException | RuntimeException ex) {
       udp.close();
@@ -87,14 +99,40 @@ public final class DnsFixture implements AutoCloseable {
     return URI.create("dns://127.0.0.1:" + udpSocket.getLocalPort());
   }
 
-  private void serveUdp() {
+  /**
+   * Also answers queries on {@code address} (UDP and TCP), for example {@code 0.0.0.0:53} inside a
+   * laboratory container so that a real Access Point on the same isolated network can resolve what
+   * the lab published. This listener refuses DNS UPDATE.
+   */
+  public void listen(InetSocketAddress address) throws IOException {
+    DatagramSocket udp = new DatagramSocket(null);
+    ServerSocket tcp = new ServerSocket();
+    try {
+      udp.bind(address);
+      tcp.bind(address);
+    } catch (IOException ex) {
+      udp.close();
+      try {
+        tcp.close();
+      } catch (IOException ignored) {
+        // Preserve the bind failure.
+      }
+      throw ex;
+    }
+    networkSockets.add(udp);
+    networkSockets.add(tcp);
+    executor.execute(() -> serveUdp(udp, false));
+    executor.execute(() -> serveTcp(tcp, false));
+  }
+
+  private void serveUdp(DatagramSocket socket, boolean allowUpdate) {
     byte[] buffer = new byte[Message.MAXLENGTH];
     while (!closed) {
       DatagramPacket packet = new DatagramPacket(buffer, buffer.length);
       try {
-        udpSocket.receive(packet);
+        socket.receive(packet);
         byte[] query = Arrays.copyOf(packet.getData(), packet.getLength());
-        executor.execute(() -> answerUdp(query, packet.getSocketAddress()));
+        executor.execute(() -> answerUdp(socket, query, packet.getSocketAddress(), allowUpdate));
       } catch (SocketException ex) {
         if (!closed) throw new IllegalStateException("DNS UDP fixture stopped unexpectedly", ex);
       } catch (IOException ex) {
@@ -103,22 +141,23 @@ public final class DnsFixture implements AutoCloseable {
     }
   }
 
-  private void answerUdp(byte[] query, java.net.SocketAddress remote) {
+  private void answerUdp(
+      DatagramSocket socket, byte[] query, java.net.SocketAddress remote, boolean allowUpdate) {
     try {
-      byte[] response = responseFor(query);
+      byte[] response = responseFor(query, allowUpdate);
       if (response != null && !closed) {
-        udpSocket.send(new DatagramPacket(response, response.length, remote));
+        socket.send(new DatagramPacket(response, response.length, remote));
       }
     } catch (Exception ignored) {
       // A malformed laboratory query is dropped like a malformed DNS datagram.
     }
   }
 
-  private void serveTcp() {
+  private void serveTcp(ServerSocket server, boolean allowUpdate) {
     while (!closed) {
       try {
-        Socket socket = tcpSocket.accept();
-        executor.execute(() -> answerTcp(socket));
+        Socket socket = server.accept();
+        executor.execute(() -> answerTcp(socket, allowUpdate));
       } catch (SocketException ex) {
         if (!closed) throw new IllegalStateException("DNS TCP fixture stopped unexpectedly", ex);
       } catch (IOException ex) {
@@ -132,14 +171,14 @@ public final class DnsFixture implements AutoCloseable {
    * recommends. Resolvers such as dnsjava reuse a connection for later queries, so closing it after
    * one answer would make the next query fail with an early EOF.
    */
-  private void answerTcp(Socket socket) {
+  private void answerTcp(Socket socket, boolean allowUpdate) {
     try (socket;
         DataInputStream input = new DataInputStream(socket.getInputStream());
         DataOutputStream output = new DataOutputStream(socket.getOutputStream())) {
       socket.setSoTimeout(30_000);
       while (!closed) {
         int length = input.readUnsignedShort();
-        byte[] response = responseFor(input.readNBytes(length));
+        byte[] response = responseFor(input.readNBytes(length), allowUpdate);
         // A query without a response stays unanswered on an open connection, so TCP resolvers
         // observe a real deadline, not an early EOF.
         if (response == null) continue;
@@ -154,11 +193,27 @@ public final class DnsFixture implements AutoCloseable {
     }
   }
 
-  private byte[] responseFor(byte[] wireQuery) throws IOException {
+  private byte[] responseFor(byte[] wireQuery, boolean allowUpdate) throws IOException {
     Message query = new Message(wireQuery);
     Record question = query.getQuestion();
     if (question == null) return errorResponse(query, Rcode.FORMERR).toWire();
-    if (query.getHeader().getOpcode() == Opcode.UPDATE) return update(query).toWire();
+    if (query.getHeader().getOpcode() == Opcode.UPDATE) {
+      return (allowUpdate ? update(query) : updateResponse(query, Rcode.REFUSED)).toWire();
+    }
+
+    if (question.getName().subdomain(PEPPOL_TEST_ZONE)) {
+      NAPTRRecord registration = published.get(question.getName());
+      if (registration == null) {
+        Message response = errorResponse(query, Rcode.NXDOMAIN);
+        response.addRecord(soa(PEPPOL_TEST_ZONE, PEPPOL_TEST_NAME_SERVER), Section.AUTHORITY);
+        return response.toWire();
+      }
+      Message response = baseResponse(query, Rcode.NOERROR);
+      if (question.getType() == Type.NAPTR || question.getType() == Type.ANY) {
+        response.addRecord(registration, Section.ANSWER);
+      }
+      return response.toWire();
+    }
 
     String queriedName = question.getName().toString().toLowerCase(Locale.ROOT);
     if (queriedName.startsWith("timeout.")) return null;
@@ -201,17 +256,19 @@ public final class DnsFixture implements AutoCloseable {
   }
 
   /**
-   * Applies an RFC 2136 update to the {@code sml.test} zone. It accepts only adding a NAPTR record
-   * or deleting all records of a name, and rejects anything outside the zone.
+   * Applies an RFC 2136 update to the {@code sml.test} zone or the mirrored Peppol TEST zone. It
+   * accepts only adding a NAPTR record or deleting all records of a name, and rejects anything
+   * outside the zone.
    */
   private Message update(Message query) {
     Record zone = query.getQuestion();
-    if (zone.getType() != Type.SOA || !zone.getName().equals(ZONE)) {
+    Name zoneName = zone.getName();
+    if (zone.getType() != Type.SOA || !(zoneName.equals(ZONE) || zoneName.equals(PEPPOL_TEST_ZONE))) {
       return updateResponse(query, Rcode.NOTAUTH);
     }
     List<Record> changes = query.getSection(Section.UPDATE);
     for (Record change : changes) {
-      if (!change.getName().subdomain(ZONE) || change.getName().equals(ZONE)) {
+      if (!change.getName().subdomain(zoneName) || change.getName().equals(zoneName)) {
         return updateResponse(query, Rcode.NOTZONE);
       }
       boolean add = change.getDClass() == DClass.IN && change instanceof NAPTRRecord;
@@ -252,7 +309,11 @@ public final class DnsFixture implements AutoCloseable {
   }
 
   private static SOARecord soa() {
-    return new SOARecord(ZONE, DClass.IN, 30, NAME_SERVER, HOSTMASTER, 1, 60, 60, 60, 30);
+    return soa(ZONE, NAME_SERVER);
+  }
+
+  private static SOARecord soa(Name zone, Name nameServer) {
+    return new SOARecord(zone, DClass.IN, 30, nameServer, HOSTMASTER, 1, 60, 60, 60, 30);
   }
 
   private static Name absolute(String value) {
@@ -282,6 +343,13 @@ public final class DnsFixture implements AutoCloseable {
   @Override
   public void close() {
     closed = true;
+    for (AutoCloseable socket : networkSockets) {
+      try {
+        socket.close();
+      } catch (Exception ignored) {
+        // Already closing.
+      }
+    }
     udpSocket.close();
     try {
       tcpSocket.close();

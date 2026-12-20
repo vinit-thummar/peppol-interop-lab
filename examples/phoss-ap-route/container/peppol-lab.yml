@@ -18,6 +18,25 @@ targets:
   dns-fixture:
     adapter: dns
     baseUrl: fixture:dns
+  # The same laboratory DNS fixture, allowed to publish into its mirror of the Peppol TEST SML
+  # zone. phoss AP looks up the MLS receiver there. The fixture answers only what the lab
+  # published, and only inside the isolated laboratory network.
+  peppol-test-zone-mirror:
+    adapter: dns
+    baseUrl: fixture:dns
+    options:
+      mirrorPeppolTestZone: "true"
+  # The lab's AS4 inbox for the MLS phoss AP returns to the sender (C2). It uses the same Peppol
+  # TEST identity, so the MLS receiver is 0242 plus the seat number of that certificate.
+  mls-inbox:
+    adapter: as4-inbox
+    baseUrl: http://10.253.53.10:8081
+    options:
+      listen: 0.0.0.0:8081
+      keyStore: file:/run/secrets/peppol_ap_keystore
+      keyPassword: file:/run/secrets/peppol_ap_keystore_password
+      keyAlias: env:PEPPOL_AP_KEY_ALIAS
+      trustCertificate: file:/run/secrets/peppol_ap_issuer
   # phoss AP's AS4 endpoint. The lab sends as C2 with the same Peppol TEST identity that phoss AP
   # receives with, so one test certificate is enough to run the route.
   phoss-ap:

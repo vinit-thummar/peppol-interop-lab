@@ -145,8 +145,9 @@ exchanged.
 
 The Message Level Status (MLS) sits between the two: it is the receiving Access Point's answer about
 the message (`AP` delivered, `AB` accepted but delivery not confirmed, `RE` rejected), not the buyer's.
-When a later step observes one, for example `phoss.mls.observe` in `examples/phoss-ap-route`, the
-route summary shows `mls=<code>` and `mlsTransmission=<status>`. A failed or unverified observation
+When a later step observes one, for example `phoss.mls.observe` (phoss AP's own record and copy) or
+`as4.inbox.await-mls` (the MLS received over AS4) in `examples/phoss-ap-route`, the route summary
+shows `mls=<code>` and `mlsTransmission=<status>`. A failed or unverified observation
 shows `mls=NOT_OBSERVED` or `mls=MISMATCH`.
 
 ## Results and diagnostics

@@ -22,9 +22,25 @@ services:
         -keystore /data/keystore/lab-smp.p12
         -storepass "$$LAB_KEYSTORE_PASSWORD"
         -keypass "$$LAB_KEYSTORE_PASSWORD";
-        chmod 600 /data/keystore/lab-smp.p12
+        chmod 600 /data/keystore/lab-smp.p12;
+        keytool -exportcert
+        -alias lab-smp
+        -keystore /data/keystore/lab-smp.p12
+        -storepass "$$LAB_KEYSTORE_PASSWORD"
+        -file /tmp/lab-smp.cer;
+        rm -f /trust/lab-smp-trust.p12;
+        keytool -importcert -noprompt
+        -alias lab-smp
+        -file /tmp/lab-smp.cer
+        -storetype PKCS12
+        -keystore /trust/lab-smp-trust.p12
+        -storepass peppol-lab;
+        chmod 644 /trust/lab-smp-trust.p12
     volumes:
       - phoss-smp-data:/data
+      # Public certificate only: phoss AP uses it to verify phoss SMP's signed metadata when it
+      # looks up where to send the MLS.
+      - smp-trust:/trust
     network_mode: none
     read_only: true
     tmpfs: [/tmp]
@@ -92,6 +108,7 @@ services:
       - peppol_ap_keystore
     volumes:
       - phoss-ap-data:/var/phoss-ap/data
+      - smp-trust:/var/phoss-ap/smp-trust:ro
     healthcheck:
       test: [CMD-SHELL, wget -qO- http://127.0.0.1:8080/actuator/health/readiness || exit 1]
       interval: 5s
@@ -121,6 +138,9 @@ services:
         condition: service_healthy
     environment:
       PHOSS_SMP_USERNAME: admin@helger.com
+      # The DNS fixture also answers on the laboratory network, read-only, so phoss AP can find
+      # where to send the MLS. phoss AP's Peppol DNS lookups go only to this address.
+      PEPPOL_LAB_DNS_LISTEN: 0.0.0.0:53
       PEPPOL_AP_KEY_ALIAS: ${PEPPOL_AP_KEY_ALIAS}
       PEPPOL_AP_SEAT_ID: ${PEPPOL_AP_SEAT_ID}
     user: "${LAB_UID:-10001}:${LAB_GID:-10001}"
@@ -139,16 +159,24 @@ services:
     read_only: true
     tmpfs: [/tmp]
     security_opt: [no-new-privileges:true]
-    networks: [laboratory]
+    # A fixed address, because phoss AP reads its DNS server once at startup, before this
+    # container exists. The MLS inbox in container/peppol-lab.yml uses the same address.
+    networks:
+      laboratory:
+        ipv4_address: 10.253.53.10
 
 networks:
   laboratory:
     internal: true
+    ipam:
+      config:
+        - subnet: 10.253.53.0/24
   egress: {}
 
 volumes:
   phoss-smp-data:
   phoss-ap-data:
+  smp-trust:
 
 secrets:
   phoss_smp_password:

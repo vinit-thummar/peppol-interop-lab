@@ -9,7 +9,8 @@ metadata:
     metadata, delivers the invoice over AS4 to the endpoint and certificate that phoss SMP returned,
     and then confirms through phoss AP's own API and forwarded file that phoss AP received the same
     SBDH, sender, receiver, document type, process, and business document. Finally it checks the
-    Message Level Status phoss AP created in answer to the message.
+    Message Level Status phoss AP created in answer to the message, and receives that MLS over AS4
+    after phoss AP discovered the lab's MLS inbox through DNS and phoss SMP.
   tags: [invoice, bis-billing, dns, smp, phoss, as4, mls, real-ap, positive, route-proof]
 specifications: { smp: "1.4.0", as4: "2.0.3", sbdh: "2.0.2" }
 requires:
@@ -18,6 +19,7 @@ requires:
   - DNS_LOOKUP
   - SMP_LOOKUP
   - AS4_SEND
+  - AS4_RECEIVE
   - TRANSACTION_STATUS
   - EVIDENCE
 steps:
@@ -36,6 +38,47 @@ steps:
     action: as4.receiver.describe
     expect:
       outcome: SUCCESS
+  # The MLS goes back to the sender's Access Point (C2), which is the lab. Register the lab's AS4
+  # inbox in phoss SMP and in the laboratory mirror of the Peppol TEST SML zone before sending, so
+  # phoss AP can find it as soon as it has received the invoice.
+  - id: open-mls-inbox
+    target: mls-inbox
+    action: as4.inbox.open
+    expect:
+      outcome: SUCCESS
+  - id: provision-mls-service-group
+    target: phoss-smp
+    action: smp.service-group.put
+    with:
+      participantScheme: ${steps.open-mls-inbox.outputs.mlsParticipantScheme}
+      participantValue: ${steps.open-mls-inbox.outputs.mlsParticipantValue}
+      createInSml: false
+    expect: { status: 200, outcome: SUCCESS }
+  - id: provision-mls-capability
+    target: phoss-smp
+    action: smp.service-metadata.put
+    with:
+      participantScheme: ${steps.open-mls-inbox.outputs.mlsParticipantScheme}
+      participantValue: ${steps.open-mls-inbox.outputs.mlsParticipantValue}
+      documentScheme: ${steps.open-mls-inbox.outputs.mlsDocumentTypeScheme}
+      documentValue: ${steps.open-mls-inbox.outputs.mlsDocumentTypeValue}
+      processScheme: ${steps.open-mls-inbox.outputs.mlsProcessScheme}
+      processValue: ${steps.open-mls-inbox.outputs.mlsProcessValue}
+      transportProfile: ${steps.open-mls-inbox.outputs.transportProfile}
+      endpointUrl: ${steps.open-mls-inbox.outputs.endpointUrl}
+      certificate: ${steps.open-mls-inbox.outputs.receiverCertificateBase64}
+      serviceDescription: MLS inbox of the Peppol Interop Lab
+      technicalContactUrl: https://github.com/vinit-thummar/peppol-interop-lab
+    expect: { status: 200, outcome: SUCCESS }
+  - id: publish-mls-naptr
+    target: peppol-test-zone-mirror
+    action: dns.naptr.publish
+    with:
+      participantScheme: ${steps.open-mls-inbox.outputs.mlsParticipantScheme}
+      participantValue: ${steps.open-mls-inbox.outputs.mlsParticipantValue}
+      smlZone: participant.sml.test.tech.peppol.org
+      smpUrl: http://phoss-smp:8080
+    expect: { outcome: SUCCESS }
   - id: provision-service-group
     target: phoss-smp
     action: smp.service-group.put
@@ -136,13 +179,24 @@ steps:
       contains: [correlation=VERIFIED, businessAcceptance=NOT_OBSERVED]
   # phoss AP creates the MLS and writes a copy of it before sending it to the sender's AP. With
   # file forwarding it cannot confirm delivery to the buyer, so the expected code is AB
-  # (accepted, delivery not confirmed). The MLS itself is not sent anywhere: phoss AP's Peppol DNS
-  # lookups go to 127.0.0.1, so the transmission status is expected to stay unsent.
+  # (accepted, delivery not confirmed).
   - id: observe-mls
     target: phoss-ap-api
     action: phoss.mls.observe
     with:
       timeoutMs: 60000
+      sbdhInstanceIdentifier: ${steps.deliver-invoice.outputs.sbdhInstanceIdentifier}
+      expectedResponseCode: AB
+    expect:
+      outcome: SUCCESS
+      contains: [mls=VERIFIED]
+  # phoss AP then looks up the sender's MLS receiver through DNS and phoss SMP, as in the Peppol
+  # network, and sends the MLS over AS4 to the lab's inbox, which checks it answers the invoice.
+  - id: receive-mls
+    target: mls-inbox
+    action: as4.inbox.await-mls
+    with:
+      timeoutMs: 120000
       sbdhInstanceIdentifier: ${steps.deliver-invoice.outputs.sbdhInstanceIdentifier}
       expectedResponseCode: AB
     expect:

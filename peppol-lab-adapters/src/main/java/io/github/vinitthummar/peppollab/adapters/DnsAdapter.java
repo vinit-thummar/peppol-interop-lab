@@ -12,6 +12,7 @@ import io.github.vinitthummar.peppollab.api.DoctorCheck;
 import io.github.vinitthummar.peppollab.api.Evidence;
 import io.github.vinitthummar.peppollab.api.TargetAdapter;
 import io.github.vinitthummar.peppollab.api.TargetConfig;
+import io.github.vinitthummar.peppollab.core.DnsFixture;
 import java.io.EOFException;
 import java.io.IOException;
 import java.io.InterruptedIOException;
@@ -44,8 +45,9 @@ import org.xbill.DNS.Update;
  *
  * <p>{@code dns.lookup} queries a resolver. {@code dns.naptr.publish} registers a participant's
  * U-NAPTR record with an RFC 2136 UPDATE, as an SML does, so a scenario can route discovery to a
- * real SMP. Publishing is limited to loopback laboratory DNS servers and non-production zones, and
- * published names are removed again during cleanup.
+ * real SMP. Publishing is limited to loopback laboratory DNS servers and laboratory zones, and
+ * published names are removed again during cleanup. A target may opt in to mirroring the Peppol
+ * TEST SML zone in the laboratory DNS fixture; the production zone is never allowed.
  */
 public final class DnsAdapter implements TargetAdapter {
   public static final String PUBLISH_ACTION = "dns.naptr.publish";
@@ -207,7 +209,7 @@ public final class DnsAdapter implements TargetAdapter {
     if (zone == null || zone.isBlank()) {
       throw new AdapterException(PUBLISH_ACTION + " requires 'smlZone'", false);
     }
-    if (matches(zone, NEVER_PUBLISH_SUFFIXES)) {
+    if (matches(zone, NEVER_PUBLISH_SUFFIXES) && !mirrorsPeppolTestZone(target, zone)) {
       throw new AdapterException(
           "Publishing into the Peppol zone '" + zone + "' is never allowed", false);
     }
@@ -311,6 +313,19 @@ public final class DnsAdapter implements TargetAdapter {
 
   private static boolean isProduction(String name) {
     return matches(name, PRODUCTION_SUFFIXES);
+  }
+
+  /**
+   * The laboratory DNS fixture may mirror the Peppol TEST SML zone for a real Access Point on an
+   * isolated network. Only that exact zone, only on a loopback laboratory server (checked before
+   * this), and only when the target opts in with {@code mirrorPeppolTestZone: "true"}. The
+   * production zone is never allowed.
+   */
+  private static boolean mirrorsPeppolTestZone(TargetConfig target, String zone) {
+    String normalized = zone.toLowerCase(Locale.ROOT);
+    if (normalized.endsWith(".")) normalized = normalized.substring(0, normalized.length() - 1);
+    return DnsFixture.PEPPOL_TEST_ZONE_NAME.equals(normalized)
+        && "true".equals(target.options().get("mirrorPeppolTestZone"));
   }
 
   private static boolean matches(String name, Set<String> suffixes) {

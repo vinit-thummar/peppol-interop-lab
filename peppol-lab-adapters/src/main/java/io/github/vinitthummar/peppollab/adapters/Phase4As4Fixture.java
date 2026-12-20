@@ -46,7 +46,6 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import org.w3c.dom.Node;
@@ -57,7 +56,8 @@ final class Phase4As4Fixture implements As4Fixture {
   private final ExecutorService executor;
   private final Phase4GlobalScope globalScope;
   private final EphemeralPhase4CryptoFactory cryptoFactory;
-  private final Map<String, ReceivedMessage> receivedMessages = new ConcurrentHashMap<>();
+  private final Map<String, ReceivedMessage> receivedMessages =
+      java.util.Collections.synchronizedMap(new LinkedHashMap<>());
 
   private Phase4As4Fixture(
       HttpServer server,
@@ -72,25 +72,41 @@ final class Phase4As4Fixture implements As4Fixture {
 
   static Phase4As4Fixture start(EphemeralPki pki)
       throws IOException, GeneralSecurityException {
+    return start(
+        EphemeralPhase4CryptoFactory.load(
+            pki.receiverKeyStorePath(), "receiver", pki.password(), pki.caCertificate()),
+        new InetSocketAddress("127.0.0.1", 0));
+  }
+
+  /**
+   * Starts a receiver with the given identity on {@code bind}. The receiver owns {@code crypto} and
+   * closes it, also when starting fails.
+   */
+  static Phase4As4Fixture start(EphemeralPhase4CryptoFactory crypto, InetSocketAddress bind)
+      throws IOException {
     Phase4GlobalScope scope = Phase4GlobalScope.open();
-    EphemeralPhase4CryptoFactory crypto = null;
     HttpServer server = null;
     ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
     try {
-      crypto = EphemeralPhase4CryptoFactory.load(
-          pki.receiverKeyStorePath(), "receiver", pki.password(), pki.caCertificate());
-      server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+      server = HttpServer.create(bind, 0);
       Phase4As4Fixture fixture = new Phase4As4Fixture(server, executor, scope, crypto);
       server.createContext("/", fixture::handle);
       server.setExecutor(executor);
       server.start();
       return fixture;
-    } catch (IOException | GeneralSecurityException | RuntimeException ex) {
+    } catch (IOException | RuntimeException ex) {
       if (server != null) server.stop(0);
       executor.shutdownNow();
-      if (crypto != null) crypto.close();
+      crypto.close();
       scope.close();
       throw ex;
+    }
+  }
+
+  /** Every user message received so far, in arrival order. */
+  java.util.List<ReceivedMessage> received() {
+    synchronized (receivedMessages) {
+      return java.util.List.copyOf(receivedMessages.values());
     }
   }
 
@@ -242,9 +258,9 @@ final class Phase4As4Fixture implements As4Fixture {
             bytes = payload.getTextContent().getBytes(StandardCharsets.UTF_8);
           }
           if (bytes == null) return AS4MessageProcessorResult.createFailure();
+          String messageId = userMessage.getMessageInfo().getMessageId();
           receivedMessages.put(
-              userMessage.getMessageInfo().getMessageId(),
-              new ReceivedMessage(bytes, observation(userMessage, bytes)));
+              messageId, new ReceivedMessage(messageId, bytes, observation(userMessage, bytes)));
           return AS4MessageProcessorResult.createSuccess();
         } catch (Exception ex) {
           return AS4MessageProcessorResult.createFailure();
@@ -442,8 +458,8 @@ final class Phase4As4Fixture implements As4Fixture {
     }
   }
 
-  private record ReceivedMessage(byte[] payload, Map<String, String> routing) {
-    private ReceivedMessage {
+  record ReceivedMessage(String messageId, byte[] payload, Map<String, String> routing) {
+    ReceivedMessage {
       payload = payload.clone();
       routing = Collections.unmodifiableMap(new LinkedHashMap<>(routing));
     }

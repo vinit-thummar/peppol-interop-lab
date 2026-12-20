@@ -53,6 +53,26 @@ public final class EmbeddedLab implements AutoCloseable {
     this.smpExecutor = smpExecutor;
   }
 
+  /**
+   * Optional {@code host:port} on which the DNS fixture also answers, read-only. Set it only inside
+   * an isolated laboratory network, for example {@code 0.0.0.0:53} in a container, so that a real
+   * Access Point can resolve what the lab published.
+   */
+  public static final String DNS_LISTEN_VARIABLE = "PEPPOL_LAB_DNS_LISTEN";
+
+  static InetSocketAddress dnsListenAddress(String value) throws IOException {
+    if (value == null || value.isBlank()) return null;
+    int colon = value.lastIndexOf(':');
+    try {
+      if (colon <= 0) throw new NumberFormatException();
+      int port = Integer.parseInt(value.substring(colon + 1).strip());
+      if (port < 1 || port > 65535) throw new NumberFormatException();
+      return new InetSocketAddress(value.substring(0, colon).strip(), port);
+    } catch (NumberFormatException ex) {
+      throw new IOException(DNS_LISTEN_VARIABLE + " must be host:port, for example 0.0.0.0:53");
+    }
+  }
+
   public static EmbeddedLab start() throws IOException, GeneralSecurityException {
     HttpServer smp = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
     ExecutorService smpExecutor = Executors.newVirtualThreadPerTaskExecutor();
@@ -62,6 +82,8 @@ public final class EmbeddedLab implements AutoCloseable {
     As4Fixture as4 = null;
     try {
       dns = DnsFixture.start(java.net.URI.create("http://127.0.0.1:" + smp.getAddress().getPort()));
+      InetSocketAddress dnsListen = dnsListenAddress(System.getenv(DNS_LISTEN_VARIABLE));
+      if (dnsListen != null) dns.listen(dnsListen);
       pki = EphemeralPki.create();
       untrustedPki = EphemeralPki.create();
       as4 = loadAs4Provider().start(pki);

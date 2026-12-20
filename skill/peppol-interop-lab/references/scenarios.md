@@ -40,6 +40,7 @@ outcome it should stop with.
 | `dns` | `dns.lookup`, `dns.naptr.publish` (lab DNS fixture only) |
 | `direct-as4` | `as4.send`, `as4.receiver.describe` |
 | `phoss` | `smp.service-group.put/get/delete`, `smp.service-metadata.put/get/delete` (phoss SMP), `phoss.submit`, `phoss.status`, `phoss.inbound.observe`, `phoss.mls.observe` (phoss AP) |
+| `as4-inbox` | `as4.inbox.open` (start the lab's AS4 receiver and describe it for SMP registration), `as4.inbox.await-mls` (wait for an MLS answering an SBDH instance identifier) |
 
 ### `document.validate`
 

@@ -61,6 +61,79 @@ class DnsPublishTest {
         .getMessage()).contains("absolute http(s) 'smpUrl'");
   }
 
+  @Test
+  void mirrorsThePeppolTestZoneOnlyForPublishedNamesAndOnlyWhenTheTargetOptsIn() throws Exception {
+    String testZone = DnsFixture.PEPPOL_TEST_ZONE_NAME;
+    try (DnsFixture fixture = DnsFixture.start(URI.create("http://127.0.0.1:1/embedded-smp"))) {
+      DnsAdapter adapter = new DnsAdapter();
+      TargetConfig plain = new TargetConfig("dns", fixture.endpoint(), Map.of());
+      TargetConfig mirror = new TargetConfig("dns", fixture.endpoint(),
+          Map.of("mirrorPeppolTestZone", "true"));
+
+      assertThat(assertThrows(AdapterException.class, () -> adapter.execute(plain,
+          zoneRequest(RECEIVER, testZone), context)).getMessage()).contains("is never allowed");
+      assertThat(assertThrows(AdapterException.class, () -> adapter.execute(mirror,
+          zoneRequest(RECEIVER, "participant.sml.prod.tech.peppol.org"), context)).getMessage())
+          .contains("is never allowed");
+
+      assertThat(adapter.execute(mirror, zoneRequest(RECEIVER, testZone), context).outcome())
+          .isEqualTo("SUCCESS");
+      assertThat(zoneLookup(adapter, mirror, RECEIVER, testZone).outputs())
+          .containsEntry("smpBaseUrl", "http://phoss-smp:8080");
+      // Nothing else in the mirrored zone resolves: it never stands in for a real registration.
+      assertThat(zoneLookup(adapter, mirror, OTHER, testZone).outcome()).isEqualTo("NXDOMAIN");
+
+      adapter.cleanup(mirror, context);
+      assertThat(zoneLookup(adapter, mirror, RECEIVER, testZone).outcome()).isEqualTo("NXDOMAIN");
+    }
+  }
+
+  @Test
+  void theNetworkListenerAnswersButRefusesUpdates() throws Exception {
+    int port;
+    try (java.net.ServerSocket probe = new java.net.ServerSocket(0, 1,
+        java.net.InetAddress.getLoopbackAddress())) {
+      port = probe.getLocalPort();
+    }
+    try (DnsFixture fixture = DnsFixture.start(URI.create("http://127.0.0.1:1/embedded-smp"))) {
+      fixture.listen(new java.net.InetSocketAddress("127.0.0.1", port));
+      DnsAdapter adapter = new DnsAdapter();
+      TargetConfig loopback = new TargetConfig("dns", fixture.endpoint(),
+          Map.of("mirrorPeppolTestZone", "true"));
+      TargetConfig network = new TargetConfig("dns", URI.create("dns://127.0.0.1:" + port),
+          Map.of("mirrorPeppolTestZone", "true"));
+      String testZone = DnsFixture.PEPPOL_TEST_ZONE_NAME;
+
+      adapter.execute(loopback, zoneRequest(RECEIVER, testZone), context);
+      assertThat(zoneLookup(adapter, network, RECEIVER, testZone).outputs())
+          .containsEntry("smpBaseUrl", "http://phoss-smp:8080");
+
+      org.xbill.DNS.Update update = new org.xbill.DNS.Update(
+          org.xbill.DNS.Name.fromString(testZone + "."));
+      update.delete(org.xbill.DNS.Name.fromString("x." + testZone + "."));
+      org.xbill.DNS.SimpleResolver resolver = new org.xbill.DNS.SimpleResolver("127.0.0.1");
+      resolver.setPort(port);
+      assertThat(resolver.send(update).getRcode()).isEqualTo(org.xbill.DNS.Rcode.REFUSED);
+      adapter.cleanup(loopback, context);
+    }
+  }
+
+  private AdapterResult zoneLookup(DnsAdapter adapter, TargetConfig target, String participant,
+      String zone) throws AdapterException {
+    Map<String, Object> parameters = new HashMap<>(Map.of(
+        "participantScheme", "iso6523-actorid-upis", "participantValue", participant,
+        "smlZone", zone, "type", "NAPTR"));
+    return adapter.execute(target, new AdapterRequest("dns.lookup", parameters, Duration.ofSeconds(3)),
+        context);
+  }
+
+  private static AdapterRequest zoneRequest(String participant, String zone) {
+    Map<String, Object> parameters = new HashMap<>(Map.of(
+        "participantScheme", "iso6523-actorid-upis", "participantValue", participant,
+        "smlZone", zone, "smpUrl", "http://phoss-smp:8080"));
+    return new AdapterRequest(DnsAdapter.PUBLISH_ACTION, parameters, Duration.ofSeconds(3));
+  }
+
   private static String lookup(DnsAdapter adapter, TargetConfig target, String participant)
       throws AdapterException {
     AdapterResult result = adapter.execute(target,

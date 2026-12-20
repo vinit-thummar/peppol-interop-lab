@@ -62,6 +62,8 @@ public final class ReportWriter {
 
   static String stage(String action) {
     if (action == null || action.isBlank()) return "other";
+    // The lab's own AS4 inbox receives (for example the MLS); it is not the delivery hop.
+    if (action.startsWith("as4.inbox.")) return "as4-inbox";
     String prefix = action.contains(".") ? action.substring(0, action.indexOf('.')) : action;
     return "document".equals(prefix) ? "validation" : prefix;
   }
