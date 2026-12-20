@@ -12,9 +12,12 @@ import io.github.vinitthummar.peppollab.api.DoctorCheck;
 import io.github.vinitthummar.peppollab.api.Evidence;
 import io.github.vinitthummar.peppollab.api.TargetAdapter;
 import io.github.vinitthummar.peppollab.api.TargetConfig;
+import java.io.EOFException;
 import java.io.IOException;
 import java.io.InterruptedIOException;
+import java.net.ConnectException;
 import java.net.InetSocketAddress;
+import java.net.SocketException;
 import java.net.URI;
 import java.time.Duration;
 import java.time.Instant;
@@ -117,11 +120,22 @@ public final class DnsAdapter implements TargetAdapter {
     try {
       SimpleResolver resolver = new SimpleResolver(resolverAddress);
       resolver.setTimeout(request.timeout());
-      resolver.setTCP(Boolean.parseBoolean(
-          AdapterSupport.parameter(request.parameters(), "tcp", "false")));
+      boolean tcp = Boolean.parseBoolean(
+          AdapterSupport.parameter(request.parameters(), "tcp", "false"));
+      resolver.setTCP(tcp);
       Name absoluteName = Name.fromString(queryName.endsWith(".") ? queryName : queryName + ".");
       Message query = Message.newQuery(Record.newRecord(absoluteName, type, DClass.IN));
-      Message response = resolver.send(query);
+      Message response;
+      try {
+        response = resolver.send(query);
+      } catch (EOFException | SocketException ex) {
+        // dnsjava reuses one TCP connection per server. A server may close an idle connection
+        // (RFC 7766, section 6.2.3), and a query sent on it just before dnsjava notices ends in
+        // EOF or a reset. dnsjava has dropped that connection by now, so one retry opens a fresh
+        // one. A refused connection is not retried.
+        if (!tcp || ex instanceof ConnectException) throw ex;
+        response = resolver.send(query);
+      }
       Duration duration = Duration.between(started, Instant.now());
       int rcode = response.getRcode();
       String outcome = switch (rcode) {
@@ -180,9 +194,9 @@ public final class DnsAdapter implements TargetAdapter {
                 Instant.now(),
                 Map.of("queryName", queryName, "recordType", typeName, "resolver", resolverAddress.toString()))));
       }
-      throw new AdapterException("DNS lookup failed: " + ex.getMessage(), ex, true);
+      throw new AdapterException("DNS lookup failed: " + describe(ex), ex, true);
     } catch (Exception ex) {
-      throw new AdapterException("DNS lookup failed: " + ex.getMessage(), ex, true);
+      throw new AdapterException("DNS lookup failed: " + describe(ex), ex, true);
     }
   }
 
@@ -365,5 +379,10 @@ public final class DnsAdapter implements TargetAdapter {
           "Production DNS name '" + queryName + "' is blocked; pass --allow-production explicitly",
           false);
     }
+  }
+
+  private static String describe(Exception ex) {
+    String message = ex.getMessage();
+    return message == null || message.isBlank() ? ex.getClass().getSimpleName() : message;
   }
 }

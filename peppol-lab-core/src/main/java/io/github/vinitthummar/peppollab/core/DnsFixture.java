@@ -127,21 +127,30 @@ public final class DnsFixture implements AutoCloseable {
     }
   }
 
+  /**
+   * Serves queries on one TCP connection until the resolver closes it or it stays idle, as RFC 7766
+   * recommends. Resolvers such as dnsjava reuse a connection for later queries, so closing it after
+   * one answer would make the next query fail with an early EOF.
+   */
   private void answerTcp(Socket socket) {
     try (socket;
         DataInputStream input = new DataInputStream(socket.getInputStream());
         DataOutputStream output = new DataOutputStream(socket.getOutputStream())) {
-      int length = input.readUnsignedShort();
-      byte[] response = responseFor(input.readNBytes(length));
-      if (response != null) {
-        output.writeShort(response.length);
-        output.write(response);
-      } else {
-        // Keep the connection silent so TCP resolvers observe a real deadline, not an early EOF.
-        pause(30_000);
+      socket.setSoTimeout(30_000);
+      while (!closed) {
+        int length = input.readUnsignedShort();
+        byte[] response = responseFor(input.readNBytes(length));
+        // A query without a response stays unanswered on an open connection, so TCP resolvers
+        // observe a real deadline, not an early EOF.
+        if (response == null) continue;
+        synchronized (output) {
+          output.writeShort(response.length);
+          output.write(response);
+          output.flush();
+        }
       }
     } catch (IOException ignored) {
-      // The resolver may close a deliberately delayed or timed-out connection.
+      // The resolver closed the connection, or it stayed idle.
     }
   }
 

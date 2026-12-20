@@ -99,4 +99,59 @@ class DnsAdapterTest {
         new AdapterContext(Path.of("reports"), false, Map.of())));
     assertThat(blocked.getMessage()).contains("--allow-production");
   }
+
+  @Test
+  void retriesOnceWhenTheServerClosedAReusedTcpConnection() throws Exception {
+    // Answers the first query on each connection and closes the connection on the second, the way
+    // a server that closes idle connections looks to a resolver that reuses them.
+    java.util.concurrent.atomic.AtomicInteger connections = new java.util.concurrent.atomic.AtomicInteger();
+    try (java.net.ServerSocket server = new java.net.ServerSocket(
+        0, 10, java.net.InetAddress.getLoopbackAddress())) {
+      Thread acceptor = Thread.ofVirtual().start(() -> {
+        while (!server.isClosed()) {
+          try {
+            java.net.Socket socket = server.accept();
+            connections.incrementAndGet();
+            Thread.ofVirtual().start(() -> answerFirstQueryOnly(socket));
+          } catch (java.io.IOException closed) {
+            return;
+          }
+        }
+      });
+      DnsAdapter adapter = new DnsAdapter();
+      TargetConfig target = new TargetConfig("dns",
+          URI.create("dns://127.0.0.1:" + server.getLocalPort()), Map.of());
+      for (int i = 0; i < 3; i++) {
+        var result = adapter.execute(target, new AdapterRequest("dns.lookup",
+            Map.of("name", "lab" + i + ".sml.test", "type", "A", "tcp", "true"), Duration.ofSeconds(3)),
+            new AdapterContext(Path.of("reports"), false, Map.of()));
+        assertThat(result.outcome()).isEqualTo("SUCCESS");
+      }
+      assertThat(connections.get()).isEqualTo(3);
+      server.close();
+      acceptor.join(1000);
+    }
+  }
+
+  private static void answerFirstQueryOnly(java.net.Socket socket) {
+    try (socket;
+        var input = new java.io.DataInputStream(socket.getInputStream());
+        var output = new java.io.DataOutputStream(socket.getOutputStream())) {
+      org.xbill.DNS.Message query = new org.xbill.DNS.Message(
+          input.readNBytes(input.readUnsignedShort()));
+      org.xbill.DNS.Message response = new org.xbill.DNS.Message(query.getHeader().getID());
+      response.getHeader().setFlag(org.xbill.DNS.Flags.QR);
+      response.addRecord(query.getQuestion(), org.xbill.DNS.Section.QUESTION);
+      response.addRecord(new org.xbill.DNS.ARecord(query.getQuestion().getName(),
+          org.xbill.DNS.DClass.IN, 30, java.net.InetAddress.getLoopbackAddress()),
+          org.xbill.DNS.Section.ANSWER);
+      byte[] wire = response.toWire();
+      output.writeShort(wire.length);
+      output.write(wire);
+      output.flush();
+      input.readUnsignedShort();
+    } catch (java.io.IOException ignored) {
+      // The second query on this connection is answered by closing it.
+    }
+  }
 }
