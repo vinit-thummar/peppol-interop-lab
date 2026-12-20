@@ -267,7 +267,9 @@ the isolated local network. It must never be exposed or reused as a production d
 ### Real receiving Access Point: phoss AP (local, opt-in)
 
 `examples/phoss-ap-route/` replaces the last fixture with a real product. phoss AP 0.15.1, backed by
-PostgreSQL, receives the invoice, so the route runs through two real products:
+PostgreSQL, receives the document, so the route runs through two real products. It runs two
+scenarios, one with a BIS Billing 3 invoice (`invoice-route.yaml`) and one with a BIS Billing 3
+credit note (`credit-note-route.yaml`), each like this:
 
 ```text
 validate invoice -> describe phoss AP (its /as4 endpoint and certificate) -> provision phoss SMP

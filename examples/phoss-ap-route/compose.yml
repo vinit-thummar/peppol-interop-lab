@@ -131,6 +131,7 @@ services:
       - --output
       - /work/reports
       - /work/scenarios/invoice-route.yaml
+      - /work/scenarios/credit-note-route.yaml
     depends_on:
       phoss-smp:
         condition: service_healthy
@@ -154,6 +155,7 @@ services:
     volumes:
       - ./container/peppol-lab.yml:/work/config/peppol-lab.yml:ro
       - ./invoice-route.yaml:/work/scenarios/invoice-route.yaml:ro
+      - ./credit-note-route.yaml:/work/scenarios/credit-note-route.yaml:ro
       - ./reports:/work/reports
       - phoss-ap-data:/work/phoss-ap-data:ro
     read_only: true

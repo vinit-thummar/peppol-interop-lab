@@ -1,0 +1,200 @@
+apiVersion: peppol-interop-lab/v1alpha1
+kind: Scenario
+metadata:
+  name: phoss-ap-credit-note-route
+  description: >-
+    Runs the same route as phoss-ap-invoice-route with a BIS Billing 3 credit note: the lab
+    validates it with the credit note rules, publishes phoss AP for the credit note document type in
+    phoss SMP, discovers it through DNS, delivers it over AS4, confirms through phoss AP's API and
+    forwarded file that phoss AP received the same credit note, and receives phoss AP's MLS over AS4.
+  tags: [credit-note, bis-billing, dns, smp, phoss, as4, mls, real-ap, positive, route-proof]
+specifications: { smp: "1.4.0", as4: "2.0.3", sbdh: "2.0.2" }
+requires:
+  - DOCUMENT_VALIDATION
+  - SMP_PROVISION
+  - DNS_LOOKUP
+  - SMP_LOOKUP
+  - AS4_SEND
+  - AS4_RECEIVE
+  - TRANSACTION_STATUS
+  - EVIDENCE
+steps:
+  - id: validate-credit-note
+    target: document-validator
+    action: document.validate
+    with:
+      profile: peppol-bis-billing-3
+      release: "2026.5"
+      document: bundled:bis-billing-credit-note-valid.xml
+    expect:
+      outcome: SUCCESS
+      contains: ["ruleset=eu.peppol.bis3:creditnote:2026.5", "errors=0"]
+  - id: describe-receiver
+    target: phoss-ap
+    action: as4.receiver.describe
+    expect:
+      outcome: SUCCESS
+  # The MLS goes back to the sender's Access Point (C2), which is the lab. Register the lab's AS4
+  # inbox in phoss SMP and in the laboratory mirror of the Peppol TEST SML zone before sending, so
+  # phoss AP can find it as soon as it has received the credit note.
+  - id: open-mls-inbox
+    target: mls-inbox
+    action: as4.inbox.open
+    expect:
+      outcome: SUCCESS
+  - id: provision-mls-service-group
+    target: phoss-smp
+    action: smp.service-group.put
+    with:
+      participantScheme: ${steps.open-mls-inbox.outputs.mlsParticipantScheme}
+      participantValue: ${steps.open-mls-inbox.outputs.mlsParticipantValue}
+      createInSml: false
+    expect: { status: 200, outcome: SUCCESS }
+  - id: provision-mls-capability
+    target: phoss-smp
+    action: smp.service-metadata.put
+    with:
+      participantScheme: ${steps.open-mls-inbox.outputs.mlsParticipantScheme}
+      participantValue: ${steps.open-mls-inbox.outputs.mlsParticipantValue}
+      documentScheme: ${steps.open-mls-inbox.outputs.mlsDocumentTypeScheme}
+      documentValue: ${steps.open-mls-inbox.outputs.mlsDocumentTypeValue}
+      processScheme: ${steps.open-mls-inbox.outputs.mlsProcessScheme}
+      processValue: ${steps.open-mls-inbox.outputs.mlsProcessValue}
+      transportProfile: ${steps.open-mls-inbox.outputs.transportProfile}
+      endpointUrl: ${steps.open-mls-inbox.outputs.endpointUrl}
+      certificate: ${steps.open-mls-inbox.outputs.receiverCertificateBase64}
+      serviceDescription: MLS inbox of the Peppol Interop Lab
+      technicalContactUrl: https://github.com/vinit-thummar/peppol-interop-lab
+    expect: { status: 200, outcome: SUCCESS }
+  - id: publish-mls-naptr
+    target: peppol-test-zone-mirror
+    action: dns.naptr.publish
+    with:
+      participantScheme: ${steps.open-mls-inbox.outputs.mlsParticipantScheme}
+      participantValue: ${steps.open-mls-inbox.outputs.mlsParticipantValue}
+      smlZone: participant.sml.test.tech.peppol.org
+      smpUrl: http://phoss-smp:8080
+    expect: { outcome: SUCCESS }
+  - id: provision-service-group
+    target: phoss-smp
+    action: smp.service-group.put
+    with:
+      participantScheme: ${steps.validate-credit-note.outputs.receiverParticipantScheme}
+      participantValue: ${steps.validate-credit-note.outputs.receiverParticipantValue}
+      createInSml: false
+    expect: { status: 200, outcome: SUCCESS }
+  - id: provision-capability
+    target: phoss-smp
+    action: smp.service-metadata.put
+    with:
+      participantScheme: ${steps.validate-credit-note.outputs.receiverParticipantScheme}
+      participantValue: ${steps.validate-credit-note.outputs.receiverParticipantValue}
+      documentScheme: ${steps.validate-credit-note.outputs.documentTypeScheme}
+      documentValue: ${steps.validate-credit-note.outputs.documentTypeValue}
+      processScheme: ${steps.validate-credit-note.outputs.processScheme}
+      processValue: ${steps.validate-credit-note.outputs.processValue}
+      transportProfile: ${steps.describe-receiver.outputs.transportProfile}
+      endpointUrl: ${steps.describe-receiver.outputs.endpointUrl}
+      certificate: ${steps.describe-receiver.outputs.receiverCertificateBase64}
+      serviceDescription: phoss AP in the Peppol Interop Lab
+      technicalContactUrl: https://github.com/vinit-thummar/peppol-interop-lab
+    expect: { status: 200, outcome: SUCCESS }
+  - id: publish-naptr
+    target: dns-fixture
+    action: dns.naptr.publish
+    with:
+      participantScheme: ${steps.validate-credit-note.outputs.receiverParticipantScheme}
+      participantValue: ${steps.validate-credit-note.outputs.receiverParticipantValue}
+      smlZone: sml.test
+      smpUrl: http://phoss-smp:8080
+    expect: { outcome: SUCCESS }
+  - id: discover-smp
+    target: dns-fixture
+    action: dns.lookup
+    with:
+      participantScheme: ${steps.validate-credit-note.outputs.receiverParticipantScheme}
+      participantValue: ${steps.validate-credit-note.outputs.receiverParticipantValue}
+      smlZone: sml.test
+      type: NAPTR
+      tcp: true
+    expect:
+      outcome: SUCCESS
+      contains: ["!^.*$!http://phoss-smp:8080!"]
+  - id: check-capability
+    target: smp-reader
+    action: smp.get
+    with:
+      baseUrl: ${steps.discover-smp.outputs.smpBaseUrl}
+      participantScheme: ${steps.validate-credit-note.outputs.receiverParticipantScheme}
+      participantValue: ${steps.validate-credit-note.outputs.receiverParticipantValue}
+      documentScheme: ${steps.validate-credit-note.outputs.documentTypeScheme}
+      documentValue: ${steps.validate-credit-note.outputs.documentTypeValue}
+      requireProcessScheme: ${steps.validate-credit-note.outputs.processScheme}
+      requireProcessValue: ${steps.validate-credit-note.outputs.processValue}
+      requireTransportProfile: peppol-transport-as4-v2_0
+      requireSmpSignature: true
+    expect:
+      status: 200
+      outcome: SUCCESS
+      contains: [SignedServiceMetadata, peppol-transport-as4-v2_0]
+  # The AS4 party IDs come from the target options (the seat ID of the configured test
+  # certificate), so no real identity is written into this scenario.
+  - id: deliver-credit-note
+    target: phoss-ap
+    action: as4.send
+    with:
+      timeoutMs: 60000
+      endpointUrl: ${steps.check-capability.outputs.endpointUrl}
+      receiverCertificateBase64: ${steps.check-capability.outputs.receiverCertificateBase64}
+      businessDocumentBase64: ${steps.validate-credit-note.outputs.businessDocumentBase64}
+      expectedDocumentSha256: ${steps.validate-credit-note.outputs.documentSha256}
+      senderParticipant: ${steps.validate-credit-note.outputs.senderParticipantIdentifier}
+      receiverParticipant: ${steps.validate-credit-note.outputs.receiverParticipantIdentifier}
+      documentTypeIdentifier: ${steps.validate-credit-note.outputs.documentTypeIdentifier}
+      processIdentifier: ${steps.validate-credit-note.outputs.processIdentifier}
+      countryC1: ${steps.validate-credit-note.outputs.countryC1}
+      # Ask phoss AP to answer with a Message Level Status even when the message is fine.
+      mlsType: ALWAYS_SEND
+    expect:
+      status: 200
+      outcome: SUCCESS
+      contains: [Receipt, businessAcceptance=NOT_OBSERVED]
+  - id: observe-inbound
+    target: phoss-ap-api
+    action: phoss.inbound.observe
+    with:
+      timeoutMs: 60000
+      sbdhInstanceIdentifier: ${steps.deliver-credit-note.outputs.sbdhInstanceIdentifier}
+      expectedSender: ${steps.validate-credit-note.outputs.senderParticipantIdentifier}
+      expectedReceiver: ${steps.validate-credit-note.outputs.receiverParticipantIdentifier}
+      expectedDocumentType: ${steps.validate-credit-note.outputs.documentTypeIdentifier}
+      expectedProcess: ${steps.validate-credit-note.outputs.processIdentifier}
+      expectedBusinessDocumentC14nSha256: ${steps.deliver-credit-note.outputs.businessDocumentC14nSha256}
+    expect:
+      outcome: SUCCESS
+      contains: [correlation=VERIFIED, businessAcceptance=NOT_OBSERVED]
+  # phoss AP creates the MLS and writes a copy of it before sending it to the sender's AP. With
+  # file forwarding it cannot confirm delivery to the buyer, so the expected code is AB
+  # (accepted, delivery not confirmed).
+  - id: observe-mls
+    target: phoss-ap-api
+    action: phoss.mls.observe
+    with:
+      timeoutMs: 60000
+      sbdhInstanceIdentifier: ${steps.deliver-credit-note.outputs.sbdhInstanceIdentifier}
+      expectedResponseCode: AB
+    expect:
+      outcome: SUCCESS
+      contains: [mls=VERIFIED]
+  # phoss AP then looks up the sender's MLS receiver through DNS and phoss SMP, as in the Peppol
+  # network, and sends the MLS over AS4 to the lab's inbox, which checks it answers the credit note.
+  - id: receive-mls
+    target: mls-inbox
+    action: as4.inbox.await-mls
+    with:
+      timeoutMs: 120000
+      sbdhInstanceIdentifier: ${steps.deliver-credit-note.outputs.sbdhInstanceIdentifier}
+      expectedResponseCode: AB
+    expect:
+      outcome: SUCCESS
+      contains: [mls=VERIFIED]
