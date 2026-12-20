@@ -4,6 +4,7 @@ import com.helger.peppol.sbdh.PeppolSBDHData;
 import com.helger.peppol.sbdh.PeppolSBDHDataReadException;
 import com.helger.peppol.sbdh.PeppolSBDHDataReader;
 import com.helger.peppol.sbdh.PeppolSBDHDataWriter;
+import com.helger.peppol.sbdh.EPeppolMLSType;
 import com.helger.peppolid.factory.PeppolIdentifierFactory;
 import com.helger.sbdh.SBDMarshaller;
 import java.io.ByteArrayInputStream;
@@ -37,14 +38,25 @@ final class PeppolBusinessEnvelope {
 
   private PeppolBusinessEnvelope() {}
 
-  /** Routing data for one envelope; identifiers are {@code scheme::value}. */
+  /**
+   * Routing data for one envelope; identifiers are {@code scheme::value}.
+   *
+   * @param mlsType SBDH {@code MLS_TYPE} scope ({@code ALWAYS_SEND} or {@code FAILURE_ONLY}), or
+   *     null to leave it out, which receivers treat as {@code FAILURE_ONLY}
+   */
   record Routing(
       String sender,
       String receiver,
       String documentType,
       String process,
       String countryC1,
-      String instanceIdentifier) {}
+      String instanceIdentifier,
+      String mlsType) {
+    Routing(String sender, String receiver, String documentType, String process, String countryC1,
+        String instanceIdentifier) {
+      this(sender, receiver, documentType, process, countryC1, instanceIdentifier, null);
+    }
+  }
 
   /** What a receiver can establish from an envelope without exposing the document. */
   record Observation(Map<String, String> values) {}
@@ -77,6 +89,14 @@ final class PeppolBusinessEnvelope {
         .setProcess(process[0], process[1])
         .setCountryC1(routing.countryC1())
         .setInstanceIdentifier(routing.instanceIdentifier());
+    if (routing.mlsType() != null) {
+      EPeppolMLSType mlsType = EPeppolMLSType.getFromIDOrNull(routing.mlsType());
+      if (mlsType == null) {
+        throw new IOException("Unsupported mlsType '" + routing.mlsType()
+            + "'; use ALWAYS_SEND or FAILURE_ONLY");
+      }
+      data.setMLSType(mlsType);
+    }
     StringBuilder missing = new StringBuilder();
     if (!data.areAllFieldsSet(field -> missing.append(field).append(' '))) {
       throw new IOException("SBDH is incomplete: " + missing.toString().strip());
@@ -105,6 +125,7 @@ final class PeppolBusinessEnvelope {
     values.put("sbdhStandard", data.getStandard());
     values.put("sbdhType", data.getType());
     values.put("sbdhTypeVersion", data.getTypeVersion());
+    if (data.hasMLSType()) values.put("sbdhMlsType", data.getMLSType().getID());
     values.put("businessDocumentC14nSha256", canonicalSha256(data.getBusinessMessageNoClone()));
     return new Observation(values);
   }

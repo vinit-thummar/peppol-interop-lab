@@ -275,6 +275,7 @@ validate invoice -> describe phoss AP (its /as4 endpoint and certificate) -> pro
   -> AS4 to phoss AP with the endpoint and certificate phoss SMP returned
   -> confirm through phoss AP's inbound status API and its forwarded file that phoss AP received the
      same SBDH, sender, receiver, document type, process, and business document
+  -> confirm the Message Level Status (MLS) phoss AP created in answer to that message
 ```
 
 phoss AP only accepts messages signed by an OpenPeppol TEST Access Point certificate, so this
@@ -296,8 +297,16 @@ with the same identity that phoss AP receives with, so one test certificate is e
 The keystore and its password reach the containers only as Docker secrets. The per-run phoss AP
 configuration, database password, and API token live in a git-ignored, user-only `.state/` directory
 that is deleted when the run ends, together with the containers and volumes. phoss AP uses
-filesystem forwarding with MLS sending turned off, and it gets outbound network access only to
-check the certificate's revocation status with the Peppol TEST CA. Nothing is published on a host
+filesystem forwarding and gets outbound network access only to check the certificate's revocation
+status with the Peppol TEST CA.
+
+The lab asks for a Message Level Status (MLS) on every message (`MLS_TYPE=ALWAYS_SEND` in the
+SBDH). The last step, `phoss.mls.observe`, reads the MLS code phoss AP recorded for the message and
+the copy of the MLS it wrote (`forwarding.mls-copy.*`). It checks that the copy is a Peppol MLS
+(`urn:peppol:edec:mls:1.0`) answering the lab's SBDH instance identifier with the same code. With
+filesystem forwarding phoss AP cannot confirm delivery to the buyer, so the expected code is `AB`.
+phoss AP's Peppol DNS lookups point at `127.0.0.1`, so the MLS can never reach a real SMP or Access
+Point: the report shows `mls=AB mlsTransmission=failed`, which is the intended result. Nothing is published on a host
 port. Reports go to `examples/phoss-ap-route/reports/`. If the run fails, phoss AP's log is saved
 there as well; it can contain identifiers, so do not share it publicly.
 

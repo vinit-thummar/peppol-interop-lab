@@ -140,8 +140,14 @@ phoss SMP section.
 
 A signed AS4 receipt proves that the receiving Access Point accepted the message. It does not prove
 that the buyer accepted the invoice. Reports therefore list `as4Receipt` and `businessAcceptance`
-separately. `businessAcceptance` is always `NOT_OBSERVED` today, because no Invoice Response or MLS is
+separately. `businessAcceptance` is always `NOT_OBSERVED` today, because no Invoice Response is
 exchanged.
+
+The Message Level Status (MLS) sits between the two: it is the receiving Access Point's answer about
+the message (`AP` delivered, `AB` accepted but delivery not confirmed, `RE` rejected), not the buyer's.
+When a later step observes one, for example `phoss.mls.observe` in `examples/phoss-ap-route`, the
+route summary shows `mls=<code>` and `mlsTransmission=<status>`. A failed or unverified observation
+shows `mls=NOT_OBSERVED` or `mls=MISMATCH`.
 
 ## Results and diagnostics
 

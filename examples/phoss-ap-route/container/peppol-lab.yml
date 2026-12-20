@@ -41,3 +41,4 @@ targets:
       authHeader: X-Token
       authValue: file:/run/secrets/phoss_ap_token
       inboundDirectory: /work/phoss-ap-data/forwarded
+      mlsCopyDirectory: /work/phoss-ap-data/mls-copy

@@ -61,7 +61,8 @@ final class InvoiceDelivery {
         required(parameters, "documentTypeIdentifier"),
         required(parameters, "processIdentifier"),
         required(parameters, "countryC1"),
-        AdapterSupport.parameter(parameters, "sbdhInstanceIdentifier", UUID.randomUUID().toString()));
+        AdapterSupport.parameter(parameters, "sbdhInstanceIdentifier", UUID.randomUUID().toString()),
+        AdapterSupport.parameter(parameters, "mlsType", null));
     if (expected != null && !expected.equalsIgnoreCase(actual)) {
       return new InvoiceDelivery(null, routing, actual, null, new AdapterResult(
           "CORRELATION_MISMATCH",
@@ -118,6 +119,7 @@ final class InvoiceDelivery {
     outputs.put("documentSha256", documentSha256);
     outputs.put("businessDocumentC14nSha256", canonicalSha256);
     outputs.put("sbdhInstanceIdentifier", routing.instanceIdentifier());
+    if (routing.mlsType() != null) outputs.put("mlsTypeRequested", routing.mlsType());
     outputs.put("businessAcceptance", "NOT_OBSERVED");
 
     List<String> mismatches = new ArrayList<>();

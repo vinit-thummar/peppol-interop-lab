@@ -159,7 +159,8 @@ A route scenario prints `contract=` (did the observed behaviour match what the s
 and `observed=` (`ROUTE_COMPLETED`, or `STOPPED stopped-at=<step> stage=<hop> outcome=<OUTCOME>`).
 A negative scenario that stops where it should is a **pass**. `SKIPPED` means the target does not
 support that capability. It is never a pass. `businessAcceptance=NOT_OBSERVED` is expected: the
-lab does not yet observe a business-level response (MLS).
+lab does not yet observe a buyer's Invoice Response. `mls=AB` (or `AP`/`RE`), when present, is the
+receiving Access Point's Message Level Status about the message, not the buyer's acceptance.
 
 A JDK log line `WARNING: The input bytes to the digest operation are null` can appear during SMP
 and AS4 steps. It is harmless. Judge the run only by the result lines and the exit code.

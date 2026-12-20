@@ -195,6 +195,17 @@ public final class ReportWriter {
         observations.put("receiverObservedBy", later.id());
       }
     }
+    // The Message Level Status is the receiving AP's answer about the message, observed by a later
+    // step (for example phoss.mls.observe). It is not the buyer's business acceptance.
+    for (RouteHop later : hops.subList(hops.indexOf(delivery) + 1, hops.size())) {
+      String observation = later.outputs().get("mlsObservation");
+      if (observation == null || ScenarioEngine.NOT_RUN.equals(later.outcome())) continue;
+      String code = later.outputs().get("mlsResponseCode");
+      observations.put("mls", "VERIFIED".equals(observation) && code != null ? code : observation);
+      observations.put("mlsObservedBy", later.id());
+      String transmission = later.outputs().get("mlsTransmissionStatus");
+      if (transmission != null) observations.put("mlsTransmission", transmission);
+    }
     observations.put("businessAcceptance", outputs.getOrDefault("businessAcceptance", "NOT_OBSERVED"));
     return observations;
   }

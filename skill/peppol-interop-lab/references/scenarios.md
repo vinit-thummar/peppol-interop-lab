@@ -39,7 +39,7 @@ outcome it should stop with.
 | `standard-smp` | `smp.get` |
 | `dns` | `dns.lookup`, `dns.naptr.publish` (lab DNS fixture only) |
 | `direct-as4` | `as4.send`, `as4.receiver.describe` |
-| `phoss` | `smp.service-group.put/get/delete`, `smp.service-metadata.put/get/delete` (phoss SMP), `phoss.submit`, `phoss.status`, `phoss.inbound.observe` (phoss AP) |
+| `phoss` | `smp.service-group.put/get/delete`, `smp.service-metadata.put/get/delete` (phoss SMP), `phoss.submit`, `phoss.status`, `phoss.inbound.observe`, `phoss.mls.observe` (phoss AP) |
 
 ### `document.validate`
 

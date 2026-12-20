@@ -8,8 +8,9 @@ metadata:
     receiver's NAPTR record as an SML would, discovers phoss SMP through DNS, verifies its signed
     metadata, delivers the invoice over AS4 to the endpoint and certificate that phoss SMP returned,
     and then confirms through phoss AP's own API and forwarded file that phoss AP received the same
-    SBDH, sender, receiver, document type, process, and business document.
-  tags: [invoice, bis-billing, dns, smp, phoss, as4, real-ap, positive, route-proof]
+    SBDH, sender, receiver, document type, process, and business document. Finally it checks the
+    Message Level Status phoss AP created in answer to the message.
+  tags: [invoice, bis-billing, dns, smp, phoss, as4, mls, real-ap, positive, route-proof]
 specifications: { smp: "1.4.0", as4: "2.0.3", sbdh: "2.0.2" }
 requires:
   - DOCUMENT_VALIDATION
@@ -113,6 +114,8 @@ steps:
       documentTypeIdentifier: ${steps.validate-invoice.outputs.documentTypeIdentifier}
       processIdentifier: ${steps.validate-invoice.outputs.processIdentifier}
       countryC1: ${steps.validate-invoice.outputs.countryC1}
+      # Ask phoss AP to answer with a Message Level Status even when the message is fine.
+      mlsType: ALWAYS_SEND
     expect:
       status: 200
       outcome: SUCCESS
@@ -131,3 +134,17 @@ steps:
     expect:
       outcome: SUCCESS
       contains: [correlation=VERIFIED, businessAcceptance=NOT_OBSERVED]
+  # phoss AP creates the MLS and writes a copy of it before sending it to the sender's AP. With
+  # file forwarding it cannot confirm delivery to the buyer, so the expected code is AB
+  # (accepted, delivery not confirmed). The MLS itself is not sent anywhere: phoss AP's Peppol DNS
+  # lookups go to 127.0.0.1, so the transmission status is expected to stay unsent.
+  - id: observe-mls
+    target: phoss-ap-api
+    action: phoss.mls.observe
+    with:
+      timeoutMs: 60000
+      sbdhInstanceIdentifier: ${steps.deliver-invoice.outputs.sbdhInstanceIdentifier}
+      expectedResponseCode: AB
+    expect:
+      outcome: SUCCESS
+      contains: [mls=VERIFIED]

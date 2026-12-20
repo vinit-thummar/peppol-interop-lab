@@ -72,6 +72,7 @@ public final class PhossAdapter implements TargetAdapter {
       case "phoss.submit" -> submit(target, request);
       case "phoss.status" -> status(target, request);
       case PhossInboundObservation.ACTION -> observeInbound(target, request);
+      case PhossMlsObservation.ACTION -> observeMls(target, request);
       case "smp.service-group.put" -> putServiceGroup(target, request, context);
       case "smp.service-group.get" -> getServiceGroup(target, request);
       case "smp.service-group.delete" -> deleteServiceGroup(target, request, context);
@@ -128,6 +129,29 @@ public final class PhossAdapter implements TargetAdapter {
         .timeout(request.timeout()).GET();
     authenticate(target, builder, true);
     return AdapterSupport.send(client, builder.build());
+  }
+
+  private AdapterResult observeMls(TargetConfig target, AdapterRequest request)
+      throws AdapterException {
+    requireApApi(target);
+    String instanceId = requiredParameter(request, "sbdhInstanceIdentifier");
+    String directory = target.options().get("mlsCopyDirectory");
+    if (directory == null || directory.isBlank()) {
+      throw new AdapterException(
+          "Target option 'mlsCopyDirectory' must name the phoss AP MLS copy forwarding directory",
+          true);
+    }
+    HttpRequest.Builder probe = HttpRequest.newBuilder(target.baseUrl());
+    authenticate(target, probe, true);
+    Map<String, List<String>> authHeaders = probe.build().headers().map();
+    return PhossMlsObservation.observe(
+        client,
+        target.baseUrl(),
+        builder -> authHeaders.forEach((name, values) -> values.forEach(v -> builder.header(name, v))),
+        Path.of(directory),
+        instanceId,
+        AdapterSupport.parameter(request.parameters(), "expectedResponseCode", null),
+        request.timeout());
   }
 
   private AdapterResult observeInbound(TargetConfig target, AdapterRequest request)

@@ -178,7 +178,10 @@ openssl rand -hex 24 | tr -d '\n' > "$state_dir/phoss-ap-token"
     "peppol.owner.countrycode=$country" \
     "phase4.api.requiredtoken=$(cat "$state_dir/phoss-ap-token")" \
     'peppol.receiver-check.mode=none' \
-    'mls.sending.enabled=false' \
+    'mls.sending.enabled=true' \
+    'mls.sending.trigger=auto' \
+    'mls.sending.retry-max-duration=1m' \
+    'peppol.dns.servers=127.0.0.1' \
     'archival.scheduler.enabled=false' \
     'org.apache.wss4j.crypto.merlin.keystore.type=pkcs12' \
     'org.apache.wss4j.crypto.merlin.keystore.file=/run/secrets/peppol_ap_keystore' \
@@ -188,7 +191,12 @@ openssl rand -hex 24 | tr -d '\n' > "$state_dir/phoss-ap-token"
     'forwarding.mode=filesystem' \
     'forwarding.filesystem.directory=/var/phoss-ap/data/forwarded/' \
     'forwarding.filesystem.layout=flat' \
-    'forwarding.filesystem.filename-pattern={sbdh-instance-id}'
+    'forwarding.filesystem.filename-pattern={sbdh-instance-id}' \
+    'forwarding.mls-copy.enabled=true' \
+    'forwarding.mls-copy.mode=filesystem' \
+    'forwarding.mls-copy.filesystem.directory=/var/phoss-ap/data/mls-copy/' \
+    'forwarding.mls-copy.filesystem.layout=flat' \
+    'forwarding.mls-copy.filesystem.filename-pattern={sbdh-instance-id}'
 } > "$state_dir/phoss-ap.properties"
 keystore_password=""
 unset postgres_password keystore_password

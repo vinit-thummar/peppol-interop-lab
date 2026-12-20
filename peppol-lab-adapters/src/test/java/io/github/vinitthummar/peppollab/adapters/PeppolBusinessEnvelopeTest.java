@@ -43,6 +43,25 @@ class PeppolBusinessEnvelopeTest {
   }
 
   @Test
+  void mlsTypeIsCarriedOnlyWhenRequested() throws Exception {
+    PeppolBusinessEnvelope.Routing always = new PeppolBusinessEnvelope.Routing(
+        ROUTING.sender(), ROUTING.receiver(), ROUTING.documentType(), ROUTING.process(),
+        "BE", ROUTING.instanceIdentifier(), "ALWAYS_SEND");
+
+    assertThat(PeppolBusinessEnvelope.read(PeppolBusinessEnvelope.wrap(bundledInvoice(), always))
+        .values()).containsEntry("sbdhMlsType", "ALWAYS_SEND");
+    assertThat(PeppolBusinessEnvelope.read(PeppolBusinessEnvelope.wrap(bundledInvoice(), ROUTING))
+        .values()).doesNotContainKey("sbdhMlsType");
+
+    PeppolBusinessEnvelope.Routing unknown = new PeppolBusinessEnvelope.Routing(
+        ROUTING.sender(), ROUTING.receiver(), ROUTING.documentType(), ROUTING.process(),
+        "BE", ROUTING.instanceIdentifier(), "SOMETIMES");
+    assertThatThrownBy(() -> PeppolBusinessEnvelope.wrap(bundledInvoice(), unknown))
+        .isInstanceOf(IOException.class)
+        .hasMessageContaining("mlsType");
+  }
+
+  @Test
   void canonicalDigestDetectsAChangedDocument() throws Exception {
     byte[] invoice = bundledInvoice();
     byte[] changed = new String(invoice, StandardCharsets.UTF_8)

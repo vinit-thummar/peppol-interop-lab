@@ -38,7 +38,7 @@ Running a bundled scenario by name is not supported. Pass the YAML file from thi
 |---|---|
 | `results.json` | Every scenario and step: status, outcome, failures, validation findings (rule ID, severity, location), evidence, and non-secret outputs. Values that end in `base64` or name a password, secret, or private key are withheld. |
 | `junit.xml` | One test case per scenario, for CI. |
-| `route-summary.txt` / `.json` | Per route: `contract=`, `observed=`, the hop where it stopped, and observations such as `as4Receipt`, `receiverCorrelation`, and `businessAcceptance`. |
+| `route-summary.txt` / `.json` | Per route: `contract=`, `observed=`, the hop where it stopped, and observations such as `as4Receipt`, `receiverCorrelation`, `mls` (when a step observed a Message Level Status), and `businessAcceptance`. |
 | `pki/` | Public certificates of the per-run fixture CA, plus an untrusted CA used by the negative AS4 scenario. No private keys. |
 
 Reports can contain participant identifiers and endpoint URLs. They never contain the invoice XML.
