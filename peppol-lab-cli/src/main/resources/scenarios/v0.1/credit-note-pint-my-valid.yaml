@@ -1,0 +1,19 @@
+apiVersion: peppol-interop-lab/v1alpha1
+kind: Scenario
+metadata:
+  name: credit-note-pint-my-valid
+  description: Accepts a synthetic Malaysian PINT credit note under PINT MY 1.3.1 (validation only)
+  tags: [document-validation, credit-note, pint-my, positive, validation-only]
+specifications: { smp: "1.4.0", as4: "2.0.3", sbdh: "2.0.2" }
+requires: [DOCUMENT_VALIDATION]
+steps:
+  - id: validate-credit-note
+    target: document-validator
+    action: document.validate
+    with:
+      profile: peppol-pint-my-billing
+      release: "1.3.1"
+      document: bundled:pint-my-credit-note-valid.xml
+    expect:
+      outcome: SUCCESS
+      contains: ["ruleset=org.peppol.pint.my:creditnote:1.3.1", "errors=0"]

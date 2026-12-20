@@ -14,6 +14,10 @@ This is exactly what the bundled scenarios test. Anything not listed here is unt
 | `peppol-pint-sg-billing` | `1.4.1` | Peppol PINT Singapore 1.4.1, in force from 2026-05-25 | `org.peppol.pint.sg:invoice:1.4.1`, `org.peppol.pint.sg:creditnote:1.4.1` | UBL 2.1 Invoice, CreditNote | `urn:peppol:pint:billing-1@sg-1` | `urn:peppol:bis:billing` | SG | **Validation only** |
 | `peppol-pint-ae-billing` | `2026.5` | Peppol PINT AE 1.0.4 (United Arab Emirates), rules valid from 2026-05-28 | `org.peppol.pint.ae:invoice:2026.5`, `org.peppol.pint.ae:creditnote:2026.5` | UBL 2.1 Invoice, CreditNote | `urn:peppol:pint:billing-1@ae-1` | `urn:peppol:bis:billing` | AE | **Validation only** |
 | `peppol-pint-ae-billing` | `2026.11` | Peppol PINT AE 1.0.5 (United Arab Emirates), rules valid from 2026-11-17 | `org.peppol.pint.ae:invoice:2026.11`, `org.peppol.pint.ae:creditnote:2026.11` | UBL 2.1 Invoice, CreditNote | `urn:peppol:pint:billing-1@ae-1` | `urn:peppol:bis:billing` | AE | **Validation only** |
+| `peppol-pint-aunz-billing` | `1.1.3` | Peppol PINT A-NZ 1.1.3 (Australia and New Zealand), rules valid from 2026-05-21 | `org.peppol.pint.aunz:invoice:1.1.3`, `org.peppol.pint.aunz:creditnote:1.1.3` | UBL 2.1 Invoice, CreditNote | `urn:peppol:pint:billing-1@aunz-1` | `urn:peppol:bis:billing` | AU, NZ | **Validation only** |
+| `peppol-pint-jp-billing` | `1.1.3` | Peppol PINT JP 1.1.3 (Japan), rules valid from 2026-05-18 | `org.peppol.pint.jp:invoice:1.1.3`, `org.peppol.pint.jp:credit-note:1.1.3` | UBL 2.1 Invoice, CreditNote | `urn:peppol:pint:billing-1@jp-1` | `urn:peppol:bis:billing` | JP | **Validation only** |
+| `peppol-pint-my-billing` | `1.3.1` | Peppol PINT MY 1.3.1 (Malaysia), rules valid from 2026-06-05 | `org.peppol.pint.my:invoice:1.3.1`, `org.peppol.pint.my:creditnote:1.3.1` | UBL 2.1 Invoice, CreditNote | `urn:peppol:pint:billing-1@my-1` | `urn:peppol:bis:billing` | MY | **Validation only** |
+| `peppol-pint-om-billing` | `1.0.1` | Peppol PINT OM 1.0.1 (Oman), rules valid from 2026-07-17 | `org.peppol.pint.om:invoice:1.0.1`, `org.peppol.pint.om:creditnote:1.0.1` | UBL 2.1 Invoice, CreditNote | `urn:peppol:pint:billing-1@om-1` | `urn:peppol:bis:billing` | OM | **Validation only** |
 
 | Library | Pinned version | Notes |
 |---|---|---|
@@ -27,9 +31,9 @@ Each release registers two UBL document kinds, `Invoice` and `CreditNote`, and t
 selects between them. A credit note is validated with the credit note rule set of the same release
 (`eu.peppol.bis3:creditnote:<release>`, or `org.peppol.pint.sg:creditnote:1.4.1`), and it is routed
 with the `CreditNote-2::CreditNote##<customization>::2.1` document type identifier. Credit notes
-use the same customization and process identifiers as invoices. PINT AE dates are the validity dates recorded in phive-rules 4.7.3, not a network mandate date.
+use the same customization and process identifiers as invoices. PINT AE, A-NZ, JP, MY, and OM dates are the validity dates recorded in phive-rules 4.7.3, not a network mandate date. For A-NZ, JP, MY, and OM only the current, non-deprecated release in phive-rules is registered. PINT OM rules report an informational `BTOM-META-001` with the rule set version, which appears as one warning on every Omani document.
 PINT AE 2026.3 (1.0.3) is deprecated in phive-rules and is not registered. Other BIS documents (for
-example self-billing, Order, or Invoice Response), other PINT jurisdictions, and later rule releases
+example self-billing, Order, or Invoice Response), other PINT jurisdictions (for example PINT EU), and later rule releases
 are not registered. Selecting one fails before anything runs (see [Errors](#errors)).
 
 ### Why these versions

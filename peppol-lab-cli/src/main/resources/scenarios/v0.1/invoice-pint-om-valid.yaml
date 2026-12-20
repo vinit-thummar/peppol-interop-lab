@@ -1,0 +1,19 @@
+apiVersion: peppol-interop-lab/v1alpha1
+kind: Scenario
+metadata:
+  name: invoice-pint-om-valid
+  description: Accepts a synthetic Omani PINT invoice under PINT OM 1.0.1 (validation only)
+  tags: [document-validation, invoice, pint-om, positive, validation-only]
+specifications: { smp: "1.4.0", as4: "2.0.3", sbdh: "2.0.2" }
+requires: [DOCUMENT_VALIDATION]
+steps:
+  - id: validate-invoice
+    target: document-validator
+    action: document.validate
+    with:
+      profile: peppol-pint-om-billing
+      release: "1.0.1"
+      document: bundled:pint-om-invoice-valid.xml
+    expect:
+      outcome: SUCCESS
+      contains: ["ruleset=org.peppol.pint.om:invoice:1.0.1", "errors=0"]

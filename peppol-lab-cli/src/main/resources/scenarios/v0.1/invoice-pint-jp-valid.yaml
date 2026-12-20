@@ -1,0 +1,19 @@
+apiVersion: peppol-interop-lab/v1alpha1
+kind: Scenario
+metadata:
+  name: invoice-pint-jp-valid
+  description: Accepts a synthetic Japanese PINT invoice under PINT JP 1.1.3 (validation only)
+  tags: [document-validation, invoice, pint-jp, positive, validation-only]
+specifications: { smp: "1.4.0", as4: "2.0.3", sbdh: "2.0.2" }
+requires: [DOCUMENT_VALIDATION]
+steps:
+  - id: validate-invoice
+    target: document-validator
+    action: document.validate
+    with:
+      profile: peppol-pint-jp-billing
+      release: "1.1.3"
+      document: bundled:pint-jp-invoice-valid.xml
+    expect:
+      outcome: SUCCESS
+      contains: ["ruleset=org.peppol.pint.jp:invoice:1.1.3", "errors=0"]

@@ -1,0 +1,19 @@
+apiVersion: peppol-interop-lab/v1alpha1
+kind: Scenario
+metadata:
+  name: invoice-pint-my-generic-tax-category
+  description: Rejects a Malaysian PINT invoice that uses the generic tax category S instead of a Malaysian code such as SE, as rule aligned-ibrp-cl-01-my requires
+  tags: [document-validation, invoice, pint-my, negative, validation-only]
+specifications: { smp: "1.4.0", as4: "2.0.3", sbdh: "2.0.2" }
+requires: [DOCUMENT_VALIDATION]
+steps:
+  - id: validate-invoice
+    target: document-validator
+    action: document.validate
+    with:
+      profile: peppol-pint-my-billing
+      release: "1.3.1"
+      document: bundled:pint-my-invoice-generic-tax-category.xml
+    expect:
+      outcome: INVALID
+      contains: [aligned-ibrp-cl-01-my, "errors=2"]

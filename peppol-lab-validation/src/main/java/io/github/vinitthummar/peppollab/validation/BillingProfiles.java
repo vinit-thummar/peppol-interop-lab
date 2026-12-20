@@ -56,7 +56,17 @@ public final class BillingProfiles {
       // PINT AE (UAE). Both releases are current in phive-rules; 2026.3 (1.0.3) is deprecated
       // there and is not registered. Dates are the validity dates phive-rules records.
       pintAe("2026.5", "1.0.4", LocalDate.of(2026, 5, 28)),
-      pintAe("2026.11", "1.0.5", LocalDate.of(2026, 11, 17))));
+      pintAe("2026.11", "1.0.5", LocalDate.of(2026, 11, 17)),
+      // Further PINT jurisdictions: the current, non-deprecated release of each in phive-rules,
+      // with the validity date phive-rules records for it.
+      pint("aunz", "Australia and New Zealand (PINT A-NZ)", List.of("AU", "NZ"), "1.1.3",
+          "creditnote", LocalDate.of(2026, 5, 21)),
+      pint("jp", "Japan (PINT JP)", List.of("JP"), "1.1.3", "credit-note",
+          LocalDate.of(2026, 5, 18)),
+      pint("my", "Malaysia (PINT MY)", List.of("MY"), "1.3.1", "creditnote",
+          LocalDate.of(2026, 6, 5)),
+      pint("om", "Oman (PINT OM)", List.of("OM"), "1.0.1", "creditnote",
+          LocalDate.of(2026, 7, 17))));
 
   private BillingProfiles() {}
 
@@ -142,6 +152,36 @@ public final class BillingProfiles {
                 UBL_INVOICE_NAMESPACE, "Invoice", "org.peppol.pint.ae:invoice:" + release),
             "CreditNote", new DocumentKind(
                 UBL_CREDIT_NOTE_NAMESPACE, "CreditNote", "org.peppol.pint.ae:creditnote:" + release)),
+        ruleArtifact("phive-rules-peppol-pint"),
+        effectiveFrom,
+        DeliveryProof.VALIDATION_ONLY);
+  }
+
+  /**
+   * A PINT jurisdiction whose release is its specification version, as for PINT SG. The rule sets
+   * are {@code org.peppol.pint.<code>:invoice:<version>} and the credit note artefact the
+   * jurisdiction uses ({@code creditnote}, or {@code credit-note} for Japan).
+   */
+  private static BillingProfile pint(String code, String name, List<String> jurisdictions,
+      String version, String creditNoteArtifact, LocalDate effectiveFrom) {
+    String group = "org.peppol.pint." + code;
+    return new BillingProfile(
+        "peppol-pint-" + code + "-billing",
+        version,
+        "Peppol PINT " + name + " Billing",
+        version,
+        "https://docs.peppol.eu/poac/" + code + "/",
+        jurisdictions,
+        "urn:peppol:pint:billing-1@" + code + "-1",
+        CENBII_PROCID_UBL,
+        "urn:peppol:bis:billing",
+        PEPPOL_DOCTYPE_WILDCARD,
+        Map.of(
+            "Invoice", new DocumentKind(
+                UBL_INVOICE_NAMESPACE, "Invoice", group + ":invoice:" + version),
+            "CreditNote", new DocumentKind(
+                UBL_CREDIT_NOTE_NAMESPACE, "CreditNote",
+                group + ":" + creditNoteArtifact + ":" + version)),
         ruleArtifact("phive-rules-peppol-pint"),
         effectiveFrom,
         DeliveryProof.VALIDATION_ONLY);

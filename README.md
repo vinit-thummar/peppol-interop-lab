@@ -32,7 +32,7 @@ See the [official eDelivery specification catalogue](https://docs.peppol.eu/edel
 - Hop-specific Route Proof failures for DNS absence, missing participants, malformed SMP metadata,
   and a failing discovered AS4 endpoint.
 - Versioned invoice and credit note validation against an explicitly selected Peppol profile and
-  release (BIS Billing 3 `2026.5` and `2026.11`, PINT SG `1.4.1`, PINT AE `2026.5` and `2026.11`) using the published XSD and
+  release (BIS Billing 3 `2026.5` and `2026.11`, PINT SG `1.4.1`, PINT AE `2026.5` and `2026.11`, PINT A-NZ `1.1.3`, PINT JP `1.1.3`, PINT MY `1.3.1`, PINT OM `1.0.1`) using the published XSD and
   Schematron through PHIVE.
 - An invoice-aware Route Proof: the validated invoice's identifiers drive DNS discovery and the SMP
   capability check, and the same invoice is delivered in a Peppol SBDH and correlated with what the
@@ -128,11 +128,15 @@ unregistered profile or release exits 2 before anything runs.
 | Peppol PINT Singapore (`peppol-pint-sg-billing`) | `1.4.1` | `org.peppol.pint.sg:invoice:1.4.1`, `org.peppol.pint.sg:creditnote:1.4.1` | UBL Invoice, UBL CreditNote | **Validation only** |
 | Peppol PINT AE 1.0.4 (`peppol-pint-ae-billing`), UAE | `2026.5` | `org.peppol.pint.ae:invoice:2026.5`, `org.peppol.pint.ae:creditnote:2026.5` | UBL Invoice, UBL CreditNote | **Validation only** |
 | Peppol PINT AE 1.0.5 (`peppol-pint-ae-billing`), UAE | `2026.11` | `org.peppol.pint.ae:invoice:2026.11`, `org.peppol.pint.ae:creditnote:2026.11` | UBL Invoice, UBL CreditNote | **Validation only** |
+| Peppol PINT A-NZ (`peppol-pint-aunz-billing`), Australia and New Zealand | `1.1.3` | `org.peppol.pint.aunz:invoice:1.1.3`, `org.peppol.pint.aunz:creditnote:1.1.3` | UBL Invoice, UBL CreditNote | **Validation only** |
+| Peppol PINT JP (`peppol-pint-jp-billing`), Japan | `1.1.3` | `org.peppol.pint.jp:invoice:1.1.3`, `org.peppol.pint.jp:credit-note:1.1.3` | UBL Invoice, UBL CreditNote | **Validation only** |
+| Peppol PINT MY (`peppol-pint-my-billing`), Malaysia | `1.3.1` | `org.peppol.pint.my:invoice:1.3.1`, `org.peppol.pint.my:creditnote:1.3.1` | UBL Invoice, UBL CreditNote | **Validation only** |
+| Peppol PINT OM (`peppol-pint-om-billing`), Oman | `1.0.1` | `org.peppol.pint.om:invoice:1.0.1`, `org.peppol.pint.om:creditnote:1.0.1` | UBL Invoice, UBL CreditNote | **Validation only** |
 
 Rules come from `phive-rules` 4.7.3 (PHIVE 12.3.2), the versions phase4 4.9.3 is built against.
 To check readiness for the next release, select `release: "2026.11"`. The document kind comes from
 the root element (`Invoice` or `CreditNote`), and each kind is checked with its own official rule
-set. Other documents, other jurisdictions, and other releases are not registered yet. The bundled
+set. Other documents (such as self-billing), other jurisdictions, and other releases are not registered yet. The bundled
 scenarios also cover:
 
 - one invoice that passes 2026.5 and fails 2026.11 (`PEPPOL-COMMON-R040`);
@@ -144,7 +148,12 @@ scenarios also cover:
 - a full credit note route, a credit note that breaks `BR-CO-15`, a credit note sent to a receiver
   that publishes only invoices (stops at the SMP), and a valid SG credit note;
 - a UAE invoice valid under both PINT AE releases, a UAE credit note with a VAT law reason code, and a
-  UAE invoice whose seller TRN breaks `ibr-132-ae`.
+  UAE invoice whose seller TRN breaks `ibr-132-ae`;
+- a valid invoice and credit note for each of PINT A-NZ, JP, MY, and OM, and one invoice per
+  jurisdiction that breaks a national rule: an ABN with a wrong check digit (`ibr-120`), a Japanese
+  seller tax identifier without the `T` registration prefix (`aligned-ibr-jp-01`), the generic tax
+  category `S` instead of a Malaysian code (`aligned-ibrp-cl-01-my`), and an Omani transaction type
+  that is not a 20-character bitmap (`IBR-001-OM`).
 
 Apart from the two full routes, nothing is sent over AS4. See [docs/validation.md](docs/validation.md) for identifiers,
 outputs, error handling, and how to add a profile.

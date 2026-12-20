@@ -1,0 +1,19 @@
+apiVersion: peppol-interop-lab/v1alpha1
+kind: Scenario
+metadata:
+  name: invoice-pint-aunz-invalid-abn
+  description: Rejects an A-NZ PINT invoice whose seller endpoint ABN has a wrong check digit, as rule ibr-120 requires
+  tags: [document-validation, invoice, pint-aunz, negative, validation-only]
+specifications: { smp: "1.4.0", as4: "2.0.3", sbdh: "2.0.2" }
+requires: [DOCUMENT_VALIDATION]
+steps:
+  - id: validate-invoice
+    target: document-validator
+    action: document.validate
+    with:
+      profile: peppol-pint-aunz-billing
+      release: "1.1.3"
+      document: bundled:pint-aunz-invoice-invalid-abn.xml
+    expect:
+      outcome: INVALID
+      contains: [ibr-120, "errors=1"]

@@ -48,7 +48,19 @@ final class BuiltinCatalog {
       "/scenarios/v0.1/credit-note-pint-sg-valid.yaml",
       "/scenarios/v0.1/invoice-pint-ae-valid.yaml",
       "/scenarios/v0.1/credit-note-pint-ae-valid.yaml",
-      "/scenarios/v0.1/invoice-pint-ae-invalid-trn.yaml");
+      "/scenarios/v0.1/invoice-pint-ae-invalid-trn.yaml",
+      "/scenarios/v0.1/invoice-pint-aunz-valid.yaml",
+      "/scenarios/v0.1/credit-note-pint-aunz-valid.yaml",
+      "/scenarios/v0.1/invoice-pint-aunz-invalid-abn.yaml",
+      "/scenarios/v0.1/invoice-pint-jp-valid.yaml",
+      "/scenarios/v0.1/credit-note-pint-jp-valid.yaml",
+      "/scenarios/v0.1/invoice-pint-jp-missing-registration-prefix.yaml",
+      "/scenarios/v0.1/invoice-pint-my-valid.yaml",
+      "/scenarios/v0.1/credit-note-pint-my-valid.yaml",
+      "/scenarios/v0.1/invoice-pint-my-generic-tax-category.yaml",
+      "/scenarios/v0.1/invoice-pint-om-valid.yaml",
+      "/scenarios/v0.1/credit-note-pint-om-valid.yaml",
+      "/scenarios/v0.1/invoice-pint-om-invalid-transaction-type.yaml");
 
   private BuiltinCatalog() {}
 

@@ -2,7 +2,7 @@
 name: peppol-interop-lab
 description: >-
   Runs Peppol Interop Lab {{LAB_VERSION}}, an open-source Java CLI, on the user's machine to validate
-  e-invoices against pinned Peppol BIS Billing 3, PINT SG, and PINT AE (UAE) rules and to run versioned SMP, DNS
+  e-invoices against pinned Peppol BIS Billing 3 and PINT (SG, AE, A-NZ, JP, MY, OM) rules and to run versioned SMP, DNS
   (SML), and AS4 interoperability preflight scenarios with local fixtures. Use it when the user wants
   to check a UBL invoice against Peppol rules, compare two BIS Billing releases, test the route
   DNS -> SMP -> AS4 before going live, check what their own test SMP publishes, or understand a
@@ -89,6 +89,11 @@ this `SKILL.md`.
      Emirates. UAE documents need, among others, a 15-digit TRN ending in `03`, an 8-digit
      transaction-type flag string in `cbc:ProfileExecutionID`, and AED line amounts; the bundled
      `pint-ae` scenarios show a passing example.
+   - `peppol-pint-aunz-billing` `1.1.3` (Australia and New Zealand), `peppol-pint-jp-billing`
+     `1.1.3` (Japan), `peppol-pint-my-billing` `1.3.1` (Malaysia), `peppol-pint-om-billing` `1.0.1`
+     (Oman). Each has a bundled valid invoice and credit note (`pint-<code>` scenarios) to start
+     from. Oman needs the most: a 20-character transaction-type bitmap in the type code's `name`,
+     a version 5 UUID, issue time, item classification codes, and line VAT amounts.
 
    Each one covers UBL **invoices and credit notes**; the root element decides which rule set runs.
    There is no "latest" and no guessing. Other documents (self-billing, orders, Invoice Response)
