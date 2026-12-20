@@ -12,6 +12,8 @@ This is exactly what the bundled scenarios test. Anything not listed here is unt
 | `peppol-bis-billing-3` | `2026.5` | Peppol BIS Billing 3.0.21 with the 3.0.22 hotfix. The release is in force from 2026-08-17 and the hotfix is mandatory from 2026-12-14. | `eu.peppol.bis3:invoice:2026.5`, `eu.peppol.bis3:creditnote:2026.5` | UBL 2.1 Invoice, CreditNote | `urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0` | `urn:fdc:peppol.eu:2017:poacc:billing:01:1.0` | Any. National rules apply as the official Schematron decides. | **Local route**: validation, DNS, SMP capability, AS4 delivery, and receiver correlation |
 | `peppol-bis-billing-3` | `2026.11` | Peppol BIS Billing 3.1.0, mandatory from 2027-02-22 | `eu.peppol.bis3:invoice:2026.11`, `eu.peppol.bis3:creditnote:2026.11` | UBL 2.1 Invoice, CreditNote | Same as 2026.5 | Same as 2026.5 | Any | **Local route** |
 | `peppol-pint-sg-billing` | `1.4.1` | Peppol PINT Singapore 1.4.1, in force from 2026-05-25 | `org.peppol.pint.sg:invoice:1.4.1`, `org.peppol.pint.sg:creditnote:1.4.1` | UBL 2.1 Invoice, CreditNote | `urn:peppol:pint:billing-1@sg-1` | `urn:peppol:bis:billing` | SG | **Validation only** |
+| `peppol-pint-ae-billing` | `2026.5` | Peppol PINT AE 1.0.4 (United Arab Emirates), rules valid from 2026-05-28 | `org.peppol.pint.ae:invoice:2026.5`, `org.peppol.pint.ae:creditnote:2026.5` | UBL 2.1 Invoice, CreditNote | `urn:peppol:pint:billing-1@ae-1` | `urn:peppol:bis:billing` | AE | **Validation only** |
+| `peppol-pint-ae-billing` | `2026.11` | Peppol PINT AE 1.0.5 (United Arab Emirates), rules valid from 2026-11-17 | `org.peppol.pint.ae:invoice:2026.11`, `org.peppol.pint.ae:creditnote:2026.11` | UBL 2.1 Invoice, CreditNote | `urn:peppol:pint:billing-1@ae-1` | `urn:peppol:bis:billing` | AE | **Validation only** |
 
 | Library | Pinned version | Notes |
 |---|---|---|
@@ -25,9 +27,10 @@ Each release registers two UBL document kinds, `Invoice` and `CreditNote`, and t
 selects between them. A credit note is validated with the credit note rule set of the same release
 (`eu.peppol.bis3:creditnote:<release>`, or `org.peppol.pint.sg:creditnote:1.4.1`), and it is routed
 with the `CreditNote-2::CreditNote##<customization>::2.1` document type identifier. Credit notes
-use the same customization and process identifiers as invoices. Other BIS documents (for example
-self-billing, Order, or Invoice Response), other PINT jurisdictions, and later rule releases are not
-registered. Selecting one fails before anything runs (see [Errors](#errors)).
+use the same customization and process identifiers as invoices. PINT AE dates are the validity dates recorded in phive-rules 4.7.3, not a network mandate date.
+PINT AE 2026.3 (1.0.3) is deprecated in phive-rules and is not registered. Other BIS documents (for
+example self-billing, Order, or Invoice Response), other PINT jurisdictions, and later rule releases
+are not registered. Selecting one fails before anything runs (see [Errors](#errors)).
 
 ### Why these versions
 

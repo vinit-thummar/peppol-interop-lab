@@ -2,7 +2,7 @@
 name: peppol-interop-lab
 description: >-
   Runs Peppol Interop Lab {{LAB_VERSION}}, an open-source Java CLI, on the user's machine to validate
-  e-invoices against pinned Peppol BIS Billing 3 and PINT SG rules and to run versioned SMP, DNS
+  e-invoices against pinned Peppol BIS Billing 3, PINT SG, and PINT AE (UAE) rules and to run versioned SMP, DNS
   (SML), and AS4 interoperability preflight scenarios with local fixtures. Use it when the user wants
   to check a UBL invoice against Peppol rules, compare two BIS Billing releases, test the route
   DNS -> SMP -> AS4 before going live, check what their own test SMP publishes, or understand a
@@ -85,6 +85,10 @@ this `SKILL.md`.
    - `peppol-bis-billing-3` release `2026.5`: BIS Billing 3.0.22, in force now.
    - `peppol-bis-billing-3` release `2026.11`: BIS Billing 3.1.0, mandatory from 2027-02-22.
    - `peppol-pint-sg-billing` release `1.4.1`: PINT Singapore.
+   - `peppol-pint-ae-billing` releases `2026.5` (1.0.4) and `2026.11` (1.0.5): PINT AE, United Arab
+     Emirates. UAE documents need, among others, a 15-digit TRN ending in `03`, an 8-digit
+     transaction-type flag string in `cbc:ProfileExecutionID`, and AED line amounts; the bundled
+     `pint-ae` scenarios show a passing example.
 
    Each one covers UBL **invoices and credit notes**; the root element decides which rule set runs.
    There is no "latest" and no guessing. Other documents (self-billing, orders, Invoice Response)

@@ -1,0 +1,19 @@
+apiVersion: peppol-interop-lab/v1alpha1
+kind: Scenario
+metadata:
+  name: invoice-pint-ae-invalid-trn
+  description: Rejects a UAE PINT invoice whose seller TRN does not end in 03, as the UAE rule ibr-132-ae requires
+  tags: [document-validation, invoice, pint-ae, negative, validation-only]
+specifications: { smp: "1.4.0", as4: "2.0.3", sbdh: "2.0.2" }
+requires: [DOCUMENT_VALIDATION]
+steps:
+  - id: validate-invoice
+    target: document-validator
+    action: document.validate
+    with:
+      profile: peppol-pint-ae-billing
+      release: "2026.11"
+      document: bundled:pint-ae-invoice-invalid-trn.xml
+    expect:
+      outcome: INVALID
+      contains: [ibr-132-ae, "errors=1"]

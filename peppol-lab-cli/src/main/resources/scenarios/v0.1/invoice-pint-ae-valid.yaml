@@ -1,0 +1,29 @@
+apiVersion: peppol-interop-lab/v1alpha1
+kind: Scenario
+metadata:
+  name: invoice-pint-ae-valid
+  description: Accepts a synthetic UAE PINT invoice under both registered PINT AE releases, 2026.5 (1.0.4) and 2026.11 (1.0.5) (validation only)
+  tags: [document-validation, invoice, pint-ae, positive, validation-only]
+specifications: { smp: "1.4.0", as4: "2.0.3", sbdh: "2.0.2" }
+requires: [DOCUMENT_VALIDATION]
+steps:
+  - id: validate-invoice-2026-5
+    target: document-validator
+    action: document.validate
+    with:
+      profile: peppol-pint-ae-billing
+      release: "2026.5"
+      document: bundled:pint-ae-invoice-valid.xml
+    expect:
+      outcome: SUCCESS
+      contains: ["ruleset=org.peppol.pint.ae:invoice:2026.5", "errors=0"]
+  - id: validate-invoice-2026-11
+    target: document-validator
+    action: document.validate
+    with:
+      profile: peppol-pint-ae-billing
+      release: "2026.11"
+      document: bundled:pint-ae-invoice-valid.xml
+    expect:
+      outcome: SUCCESS
+      contains: ["ruleset=org.peppol.pint.ae:invoice:2026.11", "errors=0"]

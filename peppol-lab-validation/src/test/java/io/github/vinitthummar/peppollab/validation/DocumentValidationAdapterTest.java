@@ -199,7 +199,34 @@ class DocumentValidationAdapterTest {
         .anyMatch(m -> m.contains("OpenPeppol UBL Credit Note (2026.5)"))
         .anyMatch(m -> m.contains("OpenPeppol UBL Credit Note (2026.11)"))
         .anyMatch(m -> m.contains("Peppol PINT Singapore Invoice (UBL) 1.4.1"))
-        .anyMatch(m -> m.contains("Peppol PINT Singapore Credit Note (UBL) 1.4.1"));
+        .anyMatch(m -> m.contains("Peppol PINT Singapore Credit Note (UBL) 1.4.1"))
+        .anyMatch(m -> m.contains("Peppol PINT AE Invoice (UBL) 2026-11 (aka 1.0.5)"))
+        .anyMatch(m -> m.contains("Peppol PINT AE Credit Note (UBL) 2026-05 (aka 1.0.4)"));
+  }
+
+  @Test
+  void uaePintInvoiceAndCreditNotePassBothRegisteredReleasesAndABadTrnIsNamed() throws Exception {
+    for (String release : List.of("2026.5", "2026.11")) {
+      AdapterResult invoice = validate("peppol-pint-ae-billing", release, "bundled:pint-ae-invoice-valid.xml");
+      assertThat(invoice.outcome()).as(release).isEqualTo("SUCCESS");
+      assertThat(invoice.outputs())
+          .containsEntry("rulesetId", "org.peppol.pint.ae:invoice:" + release)
+          .containsEntry("documentTypeScheme", "peppol-doctype-wildcard")
+          .containsEntry("processValue", "urn:peppol:bis:billing")
+          .containsEntry("receiverParticipantIdentifier", "iso6523-actorid-upis::0235:1000000001")
+          .containsEntry("countryC1", "AE");
+    }
+    AdapterResult creditNote =
+        validate("peppol-pint-ae-billing", "2026.11", "bundled:pint-ae-credit-note-valid.xml");
+    assertThat(creditNote.outcome()).isEqualTo("SUCCESS");
+    assertThat(creditNote.outputs()).containsEntry("rulesetId", "org.peppol.pint.ae:creditnote:2026.11");
+
+    AdapterResult badTrn =
+        validate("peppol-pint-ae-billing", "2026.11", "bundled:pint-ae-invoice-invalid-trn.xml");
+    assertThat(badTrn.outcome()).isEqualTo("INVALID");
+    assertThat(badTrn.body()).contains("ibr-132-ae", "errors=1");
+    assertThat(BillingProfiles.forJurisdiction("ae")).extracting(BillingProfile::key)
+        .containsExactly("peppol-pint-ae-billing@2026.5", "peppol-pint-ae-billing@2026.11");
   }
 
   @Test
@@ -241,6 +268,7 @@ class DocumentValidationAdapterTest {
     assertThat(BillingProfiles.all()).extracting(BillingProfile::key)
         .containsExactly(
             "peppol-bis-billing-3@2026.5", "peppol-bis-billing-3@2026.11",
+            "peppol-pint-ae-billing@2026.5", "peppol-pint-ae-billing@2026.11",
             "peppol-pint-sg-billing@1.4.1");
     assertThat(BillingProfiles.forJurisdiction("sg")).extracting(BillingProfile::id)
         .containsExactly("peppol-pint-sg-billing");
@@ -267,7 +295,8 @@ class DocumentValidationAdapterTest {
         .containsExactly(
             "bad-profile: step 'validate': Unknown billing profile 'peppol-bis-billing-3' "
                 + "release '1999.1'. Registered: [peppol-bis-billing-3@2026.5, "
-                + "peppol-bis-billing-3@2026.11, peppol-pint-sg-billing@1.4.1]",
+                + "peppol-bis-billing-3@2026.11, peppol-pint-ae-billing@2026.5, "
+                + "peppol-pint-ae-billing@2026.11, peppol-pint-sg-billing@1.4.1]",
             "bad-profile: step 'ok' must declare 'document'");
   }
 

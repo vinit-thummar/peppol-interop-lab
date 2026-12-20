@@ -32,7 +32,7 @@ See the [official eDelivery specification catalogue](https://docs.peppol.eu/edel
 - Hop-specific Route Proof failures for DNS absence, missing participants, malformed SMP metadata,
   and a failing discovered AS4 endpoint.
 - Versioned invoice and credit note validation against an explicitly selected Peppol profile and
-  release (BIS Billing 3 `2026.5` and `2026.11`, PINT SG `1.4.1`) using the published XSD and
+  release (BIS Billing 3 `2026.5` and `2026.11`, PINT SG `1.4.1`, PINT AE `2026.5` and `2026.11`) using the published XSD and
   Schematron through PHIVE.
 - An invoice-aware Route Proof: the validated invoice's identifiers drive DNS discovery and the SMP
   capability check, and the same invoice is delivered in a Peppol SBDH and correlated with what the
@@ -126,6 +126,8 @@ unregistered profile or release exits 2 before anything runs.
 | Peppol BIS Billing 3.0.22 (`peppol-bis-billing-3`), in force now | `2026.5` | `eu.peppol.bis3:invoice:2026.5`, `eu.peppol.bis3:creditnote:2026.5` | UBL Invoice, UBL CreditNote | **Local route**: validation, DNS, SMP capability, AS4 delivery, receiver correlation |
 | Peppol BIS Billing 3.1.0 (`peppol-bis-billing-3`), mandatory from 2027-02-22 | `2026.11` | `eu.peppol.bis3:invoice:2026.11`, `eu.peppol.bis3:creditnote:2026.11` | UBL Invoice, UBL CreditNote | **Local route** |
 | Peppol PINT Singapore (`peppol-pint-sg-billing`) | `1.4.1` | `org.peppol.pint.sg:invoice:1.4.1`, `org.peppol.pint.sg:creditnote:1.4.1` | UBL Invoice, UBL CreditNote | **Validation only** |
+| Peppol PINT AE 1.0.4 (`peppol-pint-ae-billing`), UAE | `2026.5` | `org.peppol.pint.ae:invoice:2026.5`, `org.peppol.pint.ae:creditnote:2026.5` | UBL Invoice, UBL CreditNote | **Validation only** |
+| Peppol PINT AE 1.0.5 (`peppol-pint-ae-billing`), UAE | `2026.11` | `org.peppol.pint.ae:invoice:2026.11`, `org.peppol.pint.ae:creditnote:2026.11` | UBL Invoice, UBL CreditNote | **Validation only** |
 
 Rules come from `phive-rules` 4.7.3 (PHIVE 12.3.2), the versions phase4 4.9.3 is built against.
 To check readiness for the next release, select `release: "2026.11"`. The document kind comes from
@@ -140,7 +142,9 @@ scenarios also cover:
 - a receiver whose SMP lacks the billing process, which stops at the SMP with `CAPABILITY_MISSING`;
 - a receiver whose SMP lacks the invoice document, which stops at the SMP with HTTP 404;
 - a full credit note route, a credit note that breaks `BR-CO-15`, a credit note sent to a receiver
-  that publishes only invoices (stops at the SMP), and a valid SG credit note.
+  that publishes only invoices (stops at the SMP), and a valid SG credit note;
+- a UAE invoice valid under both PINT AE releases, a UAE credit note with a VAT law reason code, and a
+  UAE invoice whose seller TRN breaks `ibr-132-ae`.
 
 Apart from the two full routes, nothing is sent over AS4. See [docs/validation.md](docs/validation.md) for identifiers,
 outputs, error handling, and how to add a profile.

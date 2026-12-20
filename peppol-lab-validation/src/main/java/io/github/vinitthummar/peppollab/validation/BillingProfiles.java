@@ -52,7 +52,11 @@ public final class BillingProfiles {
                   UBL_CREDIT_NOTE_NAMESPACE, "CreditNote", "org.peppol.pint.sg:creditnote:1.4.1")),
           ruleArtifact("phive-rules-peppol-pint"),
           LocalDate.of(2026, 5, 25),
-          DeliveryProof.VALIDATION_ONLY)));
+          DeliveryProof.VALIDATION_ONLY),
+      // PINT AE (UAE). Both releases are current in phive-rules; 2026.3 (1.0.3) is deprecated
+      // there and is not registered. Dates are the validity dates phive-rules records.
+      pintAe("2026.5", "1.0.4", LocalDate.of(2026, 5, 28)),
+      pintAe("2026.11", "1.0.5", LocalDate.of(2026, 11, 17))));
 
   private BillingProfiles() {}
 
@@ -118,6 +122,29 @@ public final class BillingProfiles {
         ruleArtifact("phive-rules-peppol"),
         effectiveFrom,
         DeliveryProof.LOCAL_ROUTE);
+  }
+
+  private static BillingProfile pintAe(
+      String release, String specificationVersion, LocalDate effectiveFrom) {
+    return new BillingProfile(
+        "peppol-pint-ae-billing",
+        release,
+        "Peppol PINT United Arab Emirates Billing (PINT AE)",
+        specificationVersion,
+        "https://docs.peppol.eu/poac/ae/",
+        List.of("AE"),
+        "urn:peppol:pint:billing-1@ae-1",
+        CENBII_PROCID_UBL,
+        "urn:peppol:bis:billing",
+        PEPPOL_DOCTYPE_WILDCARD,
+        Map.of(
+            "Invoice", new DocumentKind(
+                UBL_INVOICE_NAMESPACE, "Invoice", "org.peppol.pint.ae:invoice:" + release),
+            "CreditNote", new DocumentKind(
+                UBL_CREDIT_NOTE_NAMESPACE, "CreditNote", "org.peppol.pint.ae:creditnote:" + release)),
+        ruleArtifact("phive-rules-peppol-pint"),
+        effectiveFrom,
+        DeliveryProof.VALIDATION_ONLY);
   }
 
   private static String ruleArtifact(String artifactId) {

@@ -45,8 +45,8 @@ outcome it should stop with.
 
 | Parameter | Value |
 |---|---|
-| `profile` | `peppol-bis-billing-3` or `peppol-pint-sg-billing` |
-| `release` | `"2026.5"` or `"2026.11"` for BIS, `"1.4.1"` for PINT SG (quote it) |
+| `profile` | `peppol-bis-billing-3`, `peppol-pint-sg-billing`, or `peppol-pint-ae-billing` |
+| `release` | `"2026.5"` or `"2026.11"` for BIS and PINT AE, `"1.4.1"` for PINT SG (quote it) |
 | `document` | Relative path, `file:/absolute.xml`, or `bundled:<name>.xml` |
 
 The root element (`Invoice` or `CreditNote`) selects the rule set within the release.
