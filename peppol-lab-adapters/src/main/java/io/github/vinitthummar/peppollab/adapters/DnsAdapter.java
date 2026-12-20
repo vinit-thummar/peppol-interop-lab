@@ -127,17 +127,7 @@ public final class DnsAdapter implements TargetAdapter {
       resolver.setTCP(tcp);
       Name absoluteName = Name.fromString(queryName.endsWith(".") ? queryName : queryName + ".");
       Message query = Message.newQuery(Record.newRecord(absoluteName, type, DClass.IN));
-      Message response;
-      try {
-        response = resolver.send(query);
-      } catch (EOFException | SocketException ex) {
-        // dnsjava reuses one TCP connection per server. A server may close an idle connection
-        // (RFC 7766, section 6.2.3), and a query sent on it just before dnsjava notices ends in
-        // EOF or a reset. dnsjava has dropped that connection by now, so one retry opens a fresh
-        // one. A refused connection is not retried.
-        if (!tcp || ex instanceof ConnectException) throw ex;
-        response = resolver.send(query);
-      }
+      Message response = sendWithReconnect(resolver, query, tcp);
       Duration duration = Duration.between(started, Instant.now());
       int rcode = response.getRcode();
       String outcome = switch (rcode) {
@@ -393,6 +383,29 @@ public final class DnsAdapter implements TargetAdapter {
       throw new AdapterException(
           "Production DNS name '" + queryName + "' is blocked; pass --allow-production explicitly",
           false);
+    }
+  }
+
+  /**
+   * dnsjava reuses one TCP connection per server. A server may close an idle connection (RFC 7766,
+   * section 6.2.3), and a query sent on it just before dnsjava notices fails with EOF, a reset, or
+   * a closed channel. dnsjava fails the query before it drops the connection from its cache, so the
+   * retry waits briefly and then opens a fresh connection. A refused connection is not retried.
+   */
+  static Message sendWithReconnect(SimpleResolver resolver, Message query, boolean tcp)
+      throws IOException {
+    for (int attempt = 0; ; attempt++) {
+      try {
+        return resolver.send(query);
+      } catch (EOFException | SocketException | java.nio.channels.ClosedChannelException ex) {
+        if (!tcp || ex instanceof ConnectException || attempt >= 2) throw ex;
+        try {
+          Thread.sleep(50L * (attempt + 1));
+        } catch (InterruptedException interrupted) {
+          Thread.currentThread().interrupt();
+          throw new InterruptedIOException("Interrupted before retrying the DNS query");
+        }
+      }
     }
   }
 
