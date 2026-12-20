@@ -79,15 +79,16 @@ Alternatives, if the user prefers them:
 Scenario files referred to below ship with this skill. `<skill>` is the directory that contains
 this `SKILL.md`.
 
-### "Check my invoice against Peppol rules"
+### "Check my invoice or credit note against Peppol rules"
 
 1. Ask which profile and release, unless the user already said. The supported ones are:
    - `peppol-bis-billing-3` release `2026.5`: BIS Billing 3.0.22, in force now.
    - `peppol-bis-billing-3` release `2026.11`: BIS Billing 3.1.0, mandatory from 2027-02-22.
    - `peppol-pint-sg-billing` release `1.4.1`: PINT Singapore.
 
-   There is no "latest" and no guessing. Credit notes and other documents are not supported yet.
-   Say so rather than forcing them through.
+   Each one covers UBL **invoices and credit notes**; the root element decides which rule set runs.
+   There is no "latest" and no guessing. Other documents (self-billing, orders, Invoice Response)
+   are not supported yet. Say so rather than forcing them through.
 2. Copy `<skill>/templates/validate-invoice.yaml` to the user's working directory, then set
    `profile`, `release`, and `document`. `document` is the invoice path relative to the working
    directory, or `file:/absolute/path.xml`.

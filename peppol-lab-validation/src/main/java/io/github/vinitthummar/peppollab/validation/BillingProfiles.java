@@ -21,6 +21,8 @@ import java.util.Properties;
 public final class BillingProfiles {
   public static final String UBL_INVOICE_NAMESPACE =
       "urn:oasis:names:specification:ubl:schema:xsd:Invoice-2";
+  public static final String UBL_CREDIT_NOTE_NAMESPACE =
+      "urn:oasis:names:specification:ubl:schema:xsd:CreditNote-2";
   public static final String BUSDOX_DOCID_QNS = "busdox-docid-qns";
   public static final String PEPPOL_DOCTYPE_WILDCARD = "peppol-doctype-wildcard";
   public static final String CENBII_PROCID_UBL = "cenbii-procid-ubl";
@@ -43,8 +45,11 @@ public final class BillingProfiles {
           CENBII_PROCID_UBL,
           "urn:peppol:bis:billing",
           PEPPOL_DOCTYPE_WILDCARD,
-          Map.of("Invoice", new DocumentKind(
-              UBL_INVOICE_NAMESPACE, "Invoice", "org.peppol.pint.sg:invoice:1.4.1")),
+          Map.of(
+              "Invoice", new DocumentKind(
+                  UBL_INVOICE_NAMESPACE, "Invoice", "org.peppol.pint.sg:invoice:1.4.1"),
+              "CreditNote", new DocumentKind(
+                  UBL_CREDIT_NOTE_NAMESPACE, "CreditNote", "org.peppol.pint.sg:creditnote:1.4.1")),
           ruleArtifact("phive-rules-peppol-pint"),
           LocalDate.of(2026, 5, 25),
           DeliveryProof.VALIDATION_ONLY)));
@@ -105,8 +110,11 @@ public final class BillingProfiles {
         CENBII_PROCID_UBL,
         "urn:fdc:peppol.eu:2017:poacc:billing:01:1.0",
         BUSDOX_DOCID_QNS,
-        Map.of("Invoice", new DocumentKind(
-            UBL_INVOICE_NAMESPACE, "Invoice", "eu.peppol.bis3:invoice:" + release)),
+        Map.of(
+            "Invoice", new DocumentKind(
+                UBL_INVOICE_NAMESPACE, "Invoice", "eu.peppol.bis3:invoice:" + release),
+            "CreditNote", new DocumentKind(
+                UBL_CREDIT_NOTE_NAMESPACE, "CreditNote", "eu.peppol.bis3:creditnote:" + release)),
         ruleArtifact("phive-rules-peppol"),
         effectiveFrom,
         DeliveryProof.LOCAL_ROUTE);

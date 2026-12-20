@@ -41,7 +41,11 @@ final class BuiltinCatalog {
       "/scenarios/v0.1/invoice-bis-billing-release-difference.yaml",
       "/scenarios/v0.1/invoice-pint-sg-valid.yaml",
       "/scenarios/v0.1/invoice-pint-sg-rule-violation.yaml",
-      "/scenarios/v0.1/invoice-profile-mismatch.yaml");
+      "/scenarios/v0.1/invoice-profile-mismatch.yaml",
+      "/scenarios/v0.1/credit-note-bis-billing-route.yaml",
+      "/scenarios/v0.1/credit-note-bis-billing-rule-violation.yaml",
+      "/scenarios/v0.1/credit-note-bis-billing-receiver-missing-document.yaml",
+      "/scenarios/v0.1/credit-note-pint-sg-valid.yaml");
 
   private BuiltinCatalog() {}
 

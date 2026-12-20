@@ -1,0 +1,66 @@
+apiVersion: peppol-interop-lab/v1alpha1
+kind: Scenario
+metadata:
+  name: credit-note-bis-billing-rule-violation
+  description: Stops a BIS Billing credit note that violates BR-CO-15 before DNS, SMP, or AS4 start
+  tags: [credit-note, bis-billing, negative, route-proof]
+specifications: { smp: "1.4.0", as4: "2.0.3", sbdh: "2.0.2" }
+requires: [DOCUMENT_VALIDATION, DNS_LOOKUP, SMP_LOOKUP, AS4_SEND, EVIDENCE]
+steps:
+  - id: validate-credit-note
+    target: document-validator
+    action: document.validate
+    with:
+      profile: peppol-bis-billing-3
+      release: "2026.5"
+      document: bundled:bis-billing-credit-note-br-co-15.xml
+    expect:
+      outcome: INVALID
+      contains: [BR-CO-15]
+  - id: discover-smp
+    target: dns-fixture
+    action: dns.lookup
+    with:
+      participantScheme: ${steps.validate-credit-note.outputs.receiverParticipantScheme}
+      participantValue: ${steps.validate-credit-note.outputs.receiverParticipantValue}
+      smlZone: sml.test
+      type: NAPTR
+      tcp: true
+    expect:
+      outcome: SUCCESS
+      headers: { DNS-Rcode: NOERROR }
+  - id: check-capability
+    target: smp-fixture
+    action: smp.get
+    with:
+      baseUrl: ${steps.discover-smp.outputs.smpBaseUrl}
+      participantScheme: ${steps.validate-credit-note.outputs.receiverParticipantScheme}
+      participantValue: ${steps.validate-credit-note.outputs.receiverParticipantValue}
+      documentScheme: ${steps.validate-credit-note.outputs.documentTypeScheme}
+      documentValue: ${steps.validate-credit-note.outputs.documentTypeValue}
+      requireProcessScheme: ${steps.validate-credit-note.outputs.processScheme}
+      requireProcessValue: ${steps.validate-credit-note.outputs.processValue}
+      requireTransportProfile: peppol-transport-as4-v2_0
+    expect:
+      status: 200
+      outcome: SUCCESS
+      contains: [peppol-transport-as4-v2_0]
+  - id: deliver-credit-note
+    target: as4-fixture
+    action: as4.send
+    with:
+      endpointUrl: ${steps.check-capability.outputs.endpointUrl}
+      receiverCertificateBase64: ${steps.check-capability.outputs.receiverCertificateBase64}
+      messageId: credit-note-rule-violation-001@interop-lab
+      receiver: POP000002
+      businessDocumentBase64: ${steps.validate-credit-note.outputs.businessDocumentBase64}
+      expectedDocumentSha256: ${steps.validate-credit-note.outputs.documentSha256}
+      senderParticipant: ${steps.validate-credit-note.outputs.senderParticipantIdentifier}
+      receiverParticipant: ${steps.validate-credit-note.outputs.receiverParticipantIdentifier}
+      documentTypeIdentifier: ${steps.validate-credit-note.outputs.documentTypeIdentifier}
+      processIdentifier: ${steps.validate-credit-note.outputs.processIdentifier}
+      countryC1: ${steps.validate-credit-note.outputs.countryC1}
+    expect:
+      status: 200
+      outcome: SUCCESS
+      contains: [Receipt, correlation=VERIFIED, businessAcceptance=NOT_OBSERVED]

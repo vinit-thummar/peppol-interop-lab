@@ -9,9 +9,9 @@ This is exactly what the bundled scenarios test. Anything not listed here is unt
 
 | Profile key | Release | Specification | Rule set (VESID) | Document | Customization ID | Process ID | Countries | Test mode |
 |---|---|---|---|---|---|---|---|---|
-| `peppol-bis-billing-3` | `2026.5` | Peppol BIS Billing 3.0.21 with the 3.0.22 hotfix. The release is in force from 2026-08-17 and the hotfix is mandatory from 2026-12-14. | `eu.peppol.bis3:invoice:2026.5` | UBL 2.1 Invoice | `urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0` | `urn:fdc:peppol.eu:2017:poacc:billing:01:1.0` | Any. National rules apply as the official Schematron decides. | **Local route**: validation, DNS, SMP capability, AS4 delivery, and receiver correlation |
-| `peppol-bis-billing-3` | `2026.11` | Peppol BIS Billing 3.1.0, mandatory from 2027-02-22 | `eu.peppol.bis3:invoice:2026.11` | UBL 2.1 Invoice | Same as 2026.5 | Same as 2026.5 | Any | **Local route** |
-| `peppol-pint-sg-billing` | `1.4.1` | Peppol PINT Singapore 1.4.1, in force from 2026-05-25 | `org.peppol.pint.sg:invoice:1.4.1` | UBL 2.1 Invoice | `urn:peppol:pint:billing-1@sg-1` | `urn:peppol:bis:billing` | SG | **Validation only** |
+| `peppol-bis-billing-3` | `2026.5` | Peppol BIS Billing 3.0.21 with the 3.0.22 hotfix. The release is in force from 2026-08-17 and the hotfix is mandatory from 2026-12-14. | `eu.peppol.bis3:invoice:2026.5`, `eu.peppol.bis3:creditnote:2026.5` | UBL 2.1 Invoice, CreditNote | `urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0` | `urn:fdc:peppol.eu:2017:poacc:billing:01:1.0` | Any. National rules apply as the official Schematron decides. | **Local route**: validation, DNS, SMP capability, AS4 delivery, and receiver correlation |
+| `peppol-bis-billing-3` | `2026.11` | Peppol BIS Billing 3.1.0, mandatory from 2027-02-22 | `eu.peppol.bis3:invoice:2026.11`, `eu.peppol.bis3:creditnote:2026.11` | UBL 2.1 Invoice, CreditNote | Same as 2026.5 | Same as 2026.5 | Any | **Local route** |
+| `peppol-pint-sg-billing` | `1.4.1` | Peppol PINT Singapore 1.4.1, in force from 2026-05-25 | `org.peppol.pint.sg:invoice:1.4.1`, `org.peppol.pint.sg:creditnote:1.4.1` | UBL 2.1 Invoice, CreditNote | `urn:peppol:pint:billing-1@sg-1` | `urn:peppol:bis:billing` | SG | **Validation only** |
 
 | Library | Pinned version | Notes |
 |---|---|---|
@@ -21,7 +21,12 @@ This is exactly what the bundled scenarios test. Anything not listed here is unt
 | `com.helger.phase4` | 4.9.3 | AS4 sender and the loopback receiver |
 | `com.helger.commons:ph-commons-bom` | 12.9.0 | One ph-commons line for every module |
 
-Credit notes, other BIS documents, other PINT jurisdictions, and later rule releases are not
+Each release registers two UBL document kinds, `Invoice` and `CreditNote`, and the root element
+selects between them. A credit note is validated with the credit note rule set of the same release
+(`eu.peppol.bis3:creditnote:<release>`, or `org.peppol.pint.sg:creditnote:1.4.1`), and it is routed
+with the `CreditNote-2::CreditNote##<customization>::2.1` document type identifier. Credit notes
+use the same customization and process identifiers as invoices. Other BIS documents (for example
+self-billing, Order, or Invoice Response), other PINT jurisdictions, and later rule releases are not
 registered. Selecting one fails before anything runs (see [Errors](#errors)).
 
 ### Why these versions

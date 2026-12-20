@@ -191,11 +191,49 @@ class DocumentValidationAdapterTest {
   @Test
   void doctorConfirmsEveryRegisteredRuleSetIsLoadable() {
     List<DoctorCheck> checks = adapter.doctor(TARGET, context());
-    assertThat(checks).hasSize(BillingProfiles.all().size()).allMatch(DoctorCheck::successful);
+    int kinds = BillingProfiles.all().stream().mapToInt(p -> p.documentKinds().size()).sum();
+    assertThat(checks).hasSize(kinds).allMatch(DoctorCheck::successful);
     assertThat(checks).extracting(DoctorCheck::message)
         .anyMatch(m -> m.contains("BIS Billing 3.0.22"))
         .anyMatch(m -> m.contains("BIS Billing 3.1.0"))
-        .anyMatch(m -> m.contains("Peppol PINT Singapore Invoice (UBL) 1.4.1"));
+        .anyMatch(m -> m.contains("OpenPeppol UBL Credit Note (2026.5)"))
+        .anyMatch(m -> m.contains("OpenPeppol UBL Credit Note (2026.11)"))
+        .anyMatch(m -> m.contains("Peppol PINT Singapore Invoice (UBL) 1.4.1"))
+        .anyMatch(m -> m.contains("Peppol PINT Singapore Credit Note (UBL) 1.4.1"));
+  }
+
+  @Test
+  void validBisCreditNoteIsRoutedAsACreditNoteDocumentType() throws Exception {
+    AdapterResult result = validate(BIS, BIS_RELEASE, "bundled:bis-billing-credit-note-valid.xml");
+
+    assertThat(result.outcome()).isEqualTo("SUCCESS");
+    assertThat(result.body()).startsWith(
+        "SUCCESS profile=peppol-bis-billing-3@2026.5 ruleset=eu.peppol.bis3:creditnote:2026.5 errors=0");
+    assertThat(result.outputs())
+        .containsEntry("documentKind", "CreditNote")
+        .containsEntry("documentTypeValue",
+            "urn:oasis:names:specification:ubl:schema:xsd:CreditNote-2::CreditNote##"
+                + "urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0::2.1")
+        .containsEntry("processIdentifier",
+            "cenbii-procid-ubl::urn:fdc:peppol.eu:2017:poacc:billing:01:1.0")
+        .containsEntry("receiverParticipantIdentifier", "iso6523-actorid-upis::0088:0000000000048");
+    assertThat(String.valueOf(result.evidence().getFirst().attributes().get("artefacts")))
+        .contains("UBL-CreditNote-2.1.xsd");
+  }
+
+  @Test
+  void creditNoteRulesAreTheOfficialOnesForTheSelectedRelease() throws Exception {
+    AdapterResult current = validate(BIS, BIS_RELEASE, "bundled:bis-billing-credit-note-br-co-15.xml");
+    assertThat(current.outcome()).isEqualTo("INVALID");
+    assertThat(current.body()).contains("BR-CO-15");
+
+    AdapterResult next = validate(BIS, "2026.11", "bundled:bis-billing-credit-note-valid.xml");
+    assertThat(next.outcome()).isEqualTo("SUCCESS");
+    assertThat(next.outputs()).containsEntry("rulesetId", "eu.peppol.bis3:creditnote:2026.11");
+
+    AdapterResult singapore = validate(SG, SG_RELEASE, "bundled:pint-sg-credit-note-valid.xml");
+    assertThat(singapore.outcome()).isEqualTo("SUCCESS");
+    assertThat(singapore.outputs()).containsEntry("rulesetId", "org.peppol.pint.sg:creditnote:1.4.1");
   }
 
   @Test

@@ -31,8 +31,9 @@ See the [official eDelivery specification catalogue](https://docs.peppol.eu/edel
   receiver certificate published by that SMP.
 - Hop-specific Route Proof failures for DNS absence, missing participants, malformed SMP metadata,
   and a failing discovered AS4 endpoint.
-- Versioned invoice validation against an explicitly selected Peppol profile and release
-  (BIS Billing 3 `2026.5` and `2026.11`, PINT SG `1.4.1`) using the published XSD and Schematron through PHIVE.
+- Versioned invoice and credit note validation against an explicitly selected Peppol profile and
+  release (BIS Billing 3 `2026.5` and `2026.11`, PINT SG `1.4.1`) using the published XSD and
+  Schematron through PHIVE.
 - An invoice-aware Route Proof: the validated invoice's identifiers drive DNS discovery and the SMP
   capability check, and the same invoice is delivered in a Peppol SBDH and correlated with what the
   receiver observed.
@@ -122,22 +123,26 @@ unregistered profile or release exits 2 before anything runs.
 
 | Profile | Release | Rule set | Document | Test mode |
 |---|---|---|---|---|
-| Peppol BIS Billing 3.0.22 (`peppol-bis-billing-3`), in force now | `2026.5` | `eu.peppol.bis3:invoice:2026.5` | UBL Invoice | **Local route**: validation, DNS, SMP capability, AS4 delivery, receiver correlation |
-| Peppol BIS Billing 3.1.0 (`peppol-bis-billing-3`), mandatory from 2027-02-22 | `2026.11` | `eu.peppol.bis3:invoice:2026.11` | UBL Invoice | **Local route** |
-| Peppol PINT Singapore (`peppol-pint-sg-billing`) | `1.4.1` | `org.peppol.pint.sg:invoice:1.4.1` | UBL Invoice | **Validation only** |
+| Peppol BIS Billing 3.0.22 (`peppol-bis-billing-3`), in force now | `2026.5` | `eu.peppol.bis3:invoice:2026.5`, `eu.peppol.bis3:creditnote:2026.5` | UBL Invoice, UBL CreditNote | **Local route**: validation, DNS, SMP capability, AS4 delivery, receiver correlation |
+| Peppol BIS Billing 3.1.0 (`peppol-bis-billing-3`), mandatory from 2027-02-22 | `2026.11` | `eu.peppol.bis3:invoice:2026.11`, `eu.peppol.bis3:creditnote:2026.11` | UBL Invoice, UBL CreditNote | **Local route** |
+| Peppol PINT Singapore (`peppol-pint-sg-billing`) | `1.4.1` | `org.peppol.pint.sg:invoice:1.4.1`, `org.peppol.pint.sg:creditnote:1.4.1` | UBL Invoice, UBL CreditNote | **Validation only** |
 
 Rules come from `phive-rules` 4.7.3 (PHIVE 12.3.2), the versions phase4 4.9.3 is built against.
-To check readiness for the next release, select `release: "2026.11"`. Credit notes, other
-jurisdictions, and other releases are not registered yet. The bundled invoice scenarios also cover:
+To check readiness for the next release, select `release: "2026.11"`. The document kind comes from
+the root element (`Invoice` or `CreditNote`), and each kind is checked with its own official rule
+set. Other documents, other jurisdictions, and other releases are not registered yet. The bundled
+scenarios also cover:
 
 - one invoice that passes 2026.5 and fails 2026.11 (`PEPPOL-COMMON-R040`);
 
 - an SG invoice that breaks `BR-108-GST-SG`;
 - a profile mismatch;
 - a receiver whose SMP lacks the billing process, which stops at the SMP with `CAPABILITY_MISSING`;
-- a receiver whose SMP lacks the invoice document, which stops at the SMP with HTTP 404.
+- a receiver whose SMP lacks the invoice document, which stops at the SMP with HTTP 404;
+- a full credit note route, a credit note that breaks `BR-CO-15`, a credit note sent to a receiver
+  that publishes only invoices (stops at the SMP), and a valid SG credit note.
 
-In every case nothing is sent over AS4. See [docs/validation.md](docs/validation.md) for identifiers,
+Apart from the two full routes, nothing is sent over AS4. See [docs/validation.md](docs/validation.md) for identifiers,
 outputs, error handling, and how to add a profile.
 
 **Validation and local delivery proof are not accreditation.** "Local route" means delivery between

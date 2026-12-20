@@ -49,6 +49,8 @@ outcome it should stop with.
 | `release` | `"2026.5"` or `"2026.11"` for BIS, `"1.4.1"` for PINT SG (quote it) |
 | `document` | Relative path, `file:/absolute.xml`, or `bundled:<name>.xml` |
 
+The root element (`Invoice` or `CreditNote`) selects the rule set within the release.
+
 Outcomes: `SUCCESS`, `INVALID` (rules failed), `PROFILE_MISMATCH` (wrong CustomizationID or
 ProfileID for the profile; no rules ran). DOCTYPEs and external entities are refused, and the size
 limit is 16 MB.
